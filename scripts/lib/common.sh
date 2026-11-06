@@ -52,11 +52,13 @@ log_command() {
     echo "Executing at: $(date)" >>"$LOG_FILE"
     echo "Output:" >>"$LOG_FILE"
 
-    if eval "$cmd" >>"$LOG_FILE" 2>&1; then
+    local exit_code
+    if (set -o pipefail; eval "$cmd") >>"$LOG_FILE" 2>&1; then
         echo "Status: SUCCESS" >>"$LOG_FILE"
         return 0
+    else
+        exit_code=$?
     fi
-    local exit_code=$?
     echo "Status: FAILED (exit code: $exit_code)" >>"$LOG_FILE"
     return "$exit_code"
 }

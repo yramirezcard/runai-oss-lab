@@ -1,0 +1,56 @@
+install:
+  mode: full_installation
+  connectivity: connected
+controlPlane:
+  enabled: true
+  domain: ysk-lab.run.ai
+  tls:
+    certPath: cp-cert.pem
+    keyPath: cp-key.pem
+  version: "" # Omit to install the latest supported version
+  customHelmValues:
+    supportEntitled: false # Support-Entitled Release only
+    telemetryService.enabled: false # Support-Entitled Release only
+    #telemetryService.telemetryAuth.token: <SERVICE_API_KEY> # Optional
+    # Gov-ready: add the image pull secret, external PostgreSQL, and hardened control plane values, see Gov-Ready Third-Party Services
+    #global.fipsMode: only # Gov-ready
+cluster:
+  enabled: true
+  name: ysk-lab
+  workloadRouting: host # Default; determines the certificate cluster.tls needs
+  tls:
+    certPath: cluster-cert.pem
+    keyPath: cluster-key.pem
+  inference:
+    wildcardDomain: "*.ysk-lab.run.ai" # Required when features.knative.mode is install
+  version: "" # Omit to install the latest supported version
+  #customHelmValues:
+
+externalConnection:
+  type: gatewayApi
+  gatewayApi:
+    name: runai-gateway
+    namespace: runai
+
+prerequisites:
+  gpuOperator:
+    mode: install
+    version: "v26.7.1"
+    customHelmValues:
+      # Use the preinstalled host driver and NVIDIA Container Toolkit.
+      # Host prerequisites: NVIDIA runtime mode "auto" and K3s
+      # default-runtime "nvidia". This profile does not enable GPU fractions.
+      driver.enabled: false
+      toolkit.enabled: false
+      cdi.enabled: false
+      cdi.nriPluginEnabled: false
+  prometheus:
+    mode: install
+    version: ""
+    customHelmValues: {}
+
+features:
+  knative:
+    mode: install
+    version: ""
+    customHelmValues: {}
