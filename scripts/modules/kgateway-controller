@@ -1,0 +1,83 @@
+#!/bin/bash
+# Install KGateway when the kgateway GatewayClass is not already present.
+# Other GatewayClasses do not count: this module only skips when "kgateway"
+# itself exists. The Run:ai installer never installs the controller.
+#
+# Versions match the Run:ai Gateway API guide.
+
+set -euo pipefail
+
+MODULE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=../lib/common.sh
+source "$MODULE_DIR/../lib/common.sh"
+
+GATEWAY_API_VERSION="v1.4.0"
+KGATEWAY_VERSION="v2.2.1"
+NAMESPACE="kgateway-system"
+KGATEWAY_CLASS="kgateway"
+
+show_usage() {
+    echo -e "${BLUE}Usage: $0 [OPTIONS]${NC}"
+    echo "Install the Gateway API CRDs and KGateway unless GatewayClass ${KGATEWAY_CLASS} already exists."
+    echo
+    echo "Options:"
+    echo "  --namespace NAMESPACE          KGateway namespace (default: kgateway-system)"
+    echo "  --gateway-api-version VERSION  Gateway API CRDs (default: v1.4.0)"
+    echo "  --kgateway-version VERSION     KGateway chart version (default: v2.2.1)"
+    echo "  -h, --help"
+    exit "${1:-1}"
+}
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --namespace)            require_value "$1" "${2-}"; NAMESPACE="$2"; shift 2 ;;
+        --gateway-api-version)  require_value "$1" "${2-}"; GATEWAY_API_VERSION="$2"; shift 2 ;;
+        --kgateway-version)     require_value "$1" "${2-}"; KGATEWAY_VERSION="$2"; shift 2 ;;
+        -h|--help)              show_usage 0 ;;
+        *)                      fail "Unknown option: $1"; show_usage ;;
+    esac
+done
+
+GATEWAY_API_CRDS="https://github.com/kubernetes-sigs/gateway-api/releases/download/${GATEWAY_API_VERSION}/standard-install.yaml"
+KGATEWAY_CRDS_CHART="oci://cr.kgateway.dev/kgateway-dev/charts/kgateway-crds"
+KGATEWAY_CHART="oci://cr.kgateway.dev/kgateway-dev/charts/kgateway"
+
+log_init
+require_cmd kubectl
+
+if kubectl get gatewayclass "$KGATEWAY_CLASS" >/dev/null 2>&1; then
+    ok "✅ GatewayClass ${KGATEWAY_CLASS} already exists. Leaving KGateway in place."
+    info "Log: ${LOG_FILE}"
+    exit 0
+fi
+
+require_cmd helm
+info "GatewayClass ${KGATEWAY_CLASS} was not found. Installing Gateway API ${GATEWAY_API_VERSION} and KGateway ${KGATEWAY_VERSION}."
+
+if kubectl api-resources --api-group=gateway.networking.k8s.io 2>/dev/null | grep -q '^gateways '; then
+    ok "✅ Gateway API CRDs are already installed"
+else
+    info "Installing Gateway API CRDs ${GATEWAY_API_VERSION}"
+    if ! log_command "kubectl apply --server-side -f $(printf %q "$GATEWAY_API_CRDS")" "Install Gateway API CRDs"; then
+        die "failed to install the Gateway API CRDs"
+    fi
+fi
+
+info "Installing KGateway CRDs ${KGATEWAY_VERSION} into ${NAMESPACE}"
+if ! log_command "helm upgrade -i --create-namespace --namespace ${NAMESPACE} --version ${KGATEWAY_VERSION} kgateway-crds ${KGATEWAY_CRDS_CHART}" "Install KGateway CRDs"; then
+    die "failed to install the KGateway CRDs chart"
+fi
+
+info "Installing KGateway controller ${KGATEWAY_VERSION}"
+if ! log_command "helm upgrade -i --namespace ${NAMESPACE} --version ${KGATEWAY_VERSION} kgateway ${KGATEWAY_CHART}" "Install KGateway controller"; then
+    die "failed to install the KGateway controller"
+fi
+
+info "Waiting for GatewayClass ${KGATEWAY_CLASS} to be accepted"
+if ! kubectl wait --for=condition=Accepted "gatewayclass/${KGATEWAY_CLASS}" --timeout=180s >>"$LOG_FILE" 2>&1; then
+    kubectl get gatewayclass "$KGATEWAY_CLASS" -o yaml >>"$LOG_FILE" 2>&1 || true
+    die "GatewayClass ${KGATEWAY_CLASS} was not Accepted. See ${LOG_FILE}"
+fi
+
+ok "✅ KGateway is installed (GatewayClass ${KGATEWAY_CLASS})"
+info "Log: ${LOG_FILE}"
