@@ -3,10 +3,11 @@ install:
   connectivity: connected
 controlPlane:
   enabled: true
-  domain: ysk-lab.run.ai
+  domain: runai.brev.cloud
   tls:
     certPath: cp-cert.pem
     keyPath: cp-key.pem
+    caChainPath: ca.crt
   version: "" # Omit to install the latest supported version
   customHelmValues:
     supportEntitled: false # Support-Entitled Release only
@@ -16,13 +17,14 @@ controlPlane:
     #global.fipsMode: only # Gov-ready
 cluster:
   enabled: true
-  name: ysk-lab
+  name: runai-oss-lab
   workloadRouting: host # Default; determines the certificate cluster.tls needs
   tls:
     certPath: cluster-cert.pem
     keyPath: cluster-key.pem
+    caChainPath: ca.crt
   inference:
-    wildcardDomain: "*.ysk-lab.run.ai" # Required when features.knative.mode is install
+    wildcardDomain: "*.runai.brev.cloud" # Required when features.knative.mode is install
   version: "" # Omit to install the latest supported version
   #customHelmValues:
 

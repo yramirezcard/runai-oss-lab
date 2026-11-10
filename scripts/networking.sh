@@ -14,7 +14,7 @@ RUN_GATEWAY_CONTROLLER=false
 RUN_GATEWAY=false
 FORCE=false
 
-DOMAIN="ysk-lab.run.ai"
+DOMAIN="runai.brev.cloud"
 CLUSTER_DOMAIN=""
 WILDCARD=""
 WILDCARD_SET=false
@@ -48,7 +48,7 @@ show_usage() {
     echo "  --gateway              Create the Gateway and its TLS secrets"
     echo
     echo "Certificate options (passed to modules/certificates):"
-    echo "  --domain FQDN                 Control-plane name (default: ysk-lab.run.ai)"
+    echo "  --domain FQDN                 Control-plane name (default: runai.brev.cloud)"
     echo "  --cluster-domain FQDN         Cluster name (default: --domain)"
     echo "  --wildcard FQDN               Extra cluster SAN and Gateway listener"
     echo "                                (default: *.<domain>)"

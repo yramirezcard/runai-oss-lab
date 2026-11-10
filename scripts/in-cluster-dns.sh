@@ -1,7 +1,7 @@
 #!/bin/bash
 # Publish the Run:ai domain on this host and inside the cluster.
 #
-# ysk-lab.run.ai has no public DNS record. Run:ai still uses that name for the
+# runai.brev.cloud has no public DNS record. Run:ai still uses that name for the
 # control plane, the cluster, and host-routed workloads. Processes on the node
 # read /etc/hosts. Pods ask CoreDNS and never see /etc/hosts, so both have to
 # carry the same address.
@@ -18,7 +18,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/common.sh
 source "$SCRIPT_DIR/lib/common.sh"
 
-DOMAIN="ysk-lab.run.ai"
+DOMAIN="runai.brev.cloud"
 GATEWAY_NAME="runai-gateway"
 GATEWAY_NAMESPACE="runai"
 IP=""
@@ -33,7 +33,7 @@ show_usage() {
     echo "Map the Run:ai domain to the Gateway address in /etc/hosts and CoreDNS."
     echo
     echo "Options:"
-    echo "  --domain FQDN                Name to publish (default: ysk-lab.run.ai)"
+    echo "  --domain FQDN                Name to publish (default: runai.brev.cloud)"
     echo "  --gateway-name NAME          Gateway to read the address from (default: runai-gateway)"
     echo "  --gateway-namespace NS       Gateway namespace (default: runai)"
     echo "  --ip ADDRESS                 Use this address instead of the Gateway status address"
@@ -45,7 +45,7 @@ show_usage() {
     echo
     echo "Examples:"
     echo "  sudo $0"
-    echo "  $0 --domain ysk-lab.run.ai --gateway-name runai-gateway --gateway-namespace runai"
+    echo "  $0 --domain runai.brev.cloud --gateway-name runai-gateway --gateway-namespace runai"
     exit "${1:-1}"
 }
 

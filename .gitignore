@@ -1,0 +1,10 @@
+logs/*
+./scripts/logs/*
+ca.crt
+ca.key
+cp-cert.pem
+cp-key.pem
+cluster-cert.pem
+cluster-key.pem
+
+runai-installer-linux-amd64
