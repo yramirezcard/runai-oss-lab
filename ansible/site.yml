@@ -1,0 +1,15 @@
+---
+- name: Prepare a personal Runai workshop VM
+  hosts: all
+  gather_facts: false
+  roles:
+    - {role: host, tags: [host]}
+    - {role: workshop, tags: [workshop]}
+    - {role: cluster, tags: [cluster]}
+    - {role: simulation, tags: [simulation]}
+  post_tasks:
+    - name: Compile the pinned offline Workload Map example
+      ansible.builtin.command:
+        argv: [bash, "{{ repo_root }}/scripts/prepare-workload-map.sh"]
+      changed_when: false
+      tags: [workload-map]

@@ -1,0 +1,35 @@
+## Know your environment
+
+This workshop combines a physical GPU for real execution with a simulated fleet for scheduling experiments. The diagram shows where each application and node lives, which ports you use, and how the real and simulated resources differ.
+
+<LabArchitecture />
+
+## Inspect your physical GPU
+
+Use **Run in shell** below to inspect the real GPU that the cluster has access to. It opens the **Physical GPU terminal** in the bottom drawer. You can also choose **Show lab shell** and enter the command yourself.
+
+<CommandTerminal title="Physical GPU terminal" command="nvidia-smi" />
+
+Look for the kind of GPU, its total device memory, the host driver version, and the CUDA compatibility reported by the driver.
+
+## Inspect the Kubernetes nodes
+
+Use **Run in shell** below to explore the node names, their real/simulated labels, and advertised GPU capacity. This command opens a separate **Kubernetes nodes terminal**. Switch between sessions using the drawer’s shell selector; drag its top edge to resize it.
+
+<CommandTerminal title="Kubernetes nodes terminal" command={"kubectl get nodes -o custom-columns=NAME:.metadata.name,COMPUTE:'.metadata.labels.workshop\\.runai\\.dev/compute',GPU:'.status.allocatable.nvidia\\.com/gpu'"} />
+
+You should see **four nodes**: one labeled `real` and three labeled `simulated`.
+
+<Callout type="note" title="An empty GPU column is expected before installation">
+Before installation, GPU allocatable may be empty.
+
+The real GPU Operator is a prerequisite installed by the Run:ai installer during platform preparation.
+
+The fake-gpu-operator is activated afterwards so it can reuse the real operator’s CRDs without taking ownership of the physical GPU stack. After activation, each simulated node should advertise three GPUs, for nine simulated GPUs in total.
+</Callout>
+
+<Callout type="note" title="Capacity is different from execution">
+Allocatable GPUs describe scheduling capacity. They do not report current GPU usage. A KWOK pod marked Running has not executed a container; nine simulated GPUs add no physical VRAM. The GPU Fractioning Operator chapter explains why real CUDA allocation evidence is needed to establish memory enforcement.
+</Callout>
+
+[Run:ai documentation](https://docs.nvidia.com/run-ai/self-hosted/documentation/home) · [Open-source platform and modules](https://developer.nvidia.com/blog/nvidia-runai-is-now-open-source-as-part-of-nvidia-dsx-ai-factory-platform/)

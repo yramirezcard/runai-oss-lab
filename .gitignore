@@ -8,3 +8,18 @@ cluster-cert.pem
 cluster-key.pem
 
 runai-installer-linux-amd64
+
+.env
+.env.*
+!.env.example
+node_modules/
+.next/
+*.tsbuildinfo
+__pycache__/
+*.pyc
+kubeconfig
+*.log
+*.srl
+*-key.pem
+inference-cert.pem
+.DS_Store

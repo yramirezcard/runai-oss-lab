@@ -1,0 +1,389 @@
+## Meet the Run:ai installer
+
+**runai-installer** is NVIDIA's guided CLI for deploying Run:ai from a declarative **config.yaml**. The file selects the platform components, prerequisites, versions, connectivity, and TLS settings. 
+
+## Understand the installation flow
+
+<figure className="my-7">
+  <a href="/images/runai-installer.webp" target="_blank" rel="noreferrer" aria-label="Open the installer flow diagram at full size">
+    <img
+      src="/images/runai-installer.webp"
+      alt="Six-stage Run:ai installer flow: download the CLI, prepare configuration, launch the CLI, pass preflight checks or resolve failures, install components, and verify completion."
+      width="1024"
+      height="335"
+      className="h-auto w-full rounded-xl bg-white"
+    />
+  </a>
+  <figcaption className="mt-3 text-sm text-[var(--color-fg-mut)]">
+    Guided installation from preparation to verification. Open the diagram for a larger view; the six steps are explained below.
+  </figcaption>
+</figure>
+
+The workflow moves from obtaining the installer and configuration through preflight validation, installs any required prerequisites, and deploys the NVIDIA Run:ai control plane and cluster components, following with a final verification.
+
+The [guided installation documentation](https://docs.nvidia.com/run-ai/self-hosted/v3.0/documentation/installation-and-configuration/install/guided-installation) explains those deployment steps in more detail.
+
+## Inspect the prepared Config.yaml
+
+Read the complete configuration supplied for this VM.
+
+```bash
+cat config.yaml
+```
+
+Read the installer's help without launching an installation.
+
+```bash
+./runai-installer-linux-amd64 --help
+```
+
+## Understand the lab configuration
+
+The following YAML snapshots explain selected sections of the Config.yaml file used in this lab. 
+
+### Installation mode and registry
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+install:
+  mode: full_installation
+  connectivity: connected
+registry:
+  type: ngc
+```
+
+</div>
+<div className="space-y-4">
+
+`full_installation` selects both platform charts on this Kubernetes cluster. `connected` requires outbound access to the artifact registries.
+
+This lab uses the open-source distribution from NGC without support-entitled registry credentials.
+
+</div>
+</ConfigurationColumns>
+
+### Control Plane
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+controlPlane:
+  enabled: true
+  domain: runai.brev.cloud
+  version: "3.0.26"
+  tls:
+    certPath: cp-cert.pem
+    keyPath: cp-key.pem
+    caChainPath: ca.crt
+    generateSelfSigned: true
+  customHelmValues:
+    supportEntitled: false
+    telemetryService.enabled: false
+```
+
+</div>
+<div className="space-y-4">
+
+- The control plane provides the UI and API. 
+
+- `domain` sets its hostname; 
+
+- The `tls` block identifies the control plane certificate, matching private key, and issuing CA chain. 
+
+- `generateSelfSigned` enables lab certificate generation
+
+- `customHelmValues` passes chart-specific settings.
+
+</div>
+</ConfigurationColumns>
+
+### Run:ai Cluster
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+cluster:
+  enabled: true
+  name: runai-oss-lab
+  workloadRouting: host
+  version: "3.0.26"
+  tls:
+    certPath: cluster-cert.pem
+    keyPath: cluster-key.pem
+    caChainPath: ca.crt
+    generateSelfSigned: true
+  inference:
+    wildcardDomain: "*.runai.brev.cloud"
+  customHelmValues:
+    kai-resource-management.kai-scheduler.gpu-fractioning.fractioningAgent.criSocketPath: /run/k3s/containerd/containerd.sock
+```
+
+</div>
+<div className="space-y-4">
+
+- `name` identifies this Run:ai Cluster's lab in the UI, and `version` is pinned together with the control plane version.
+
+- `workloadRouting: host` uses workload subdomains.
+
+- Its component-specific `tls` block references the cluster certificate, private key, and CA chain prepared by bootstrap.
+
+- `inference.wildcardDomain` supplies the domain required by the enabled Knative feature. Matched to the rendered domain.
+
+- Bootstrap adds the `criSocketPath` Helm value so the GPU fractioning agent uses K3s’s container runtime socket.
+
+</div>
+</ConfigurationColumns>
+
+### External Access
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+externalConnection:
+  type: gatewayApi
+  gatewayApi:
+    name: runai-gateway
+    namespace: runai
+```
+
+</div>
+<div className="space-y-4">
+
+- The Gateway reference points to infrastructure already installed by bootstrap: `runai-gateway` in the `runai` namespace. 
+
+- It routes external traffic to the platform services.
+
+</div>
+</ConfigurationColumns>
+
+### Prerequisites
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+prerequisites:
+  gpuOperator:
+    mode: install
+    version: "v26.7.1"
+    customHelmValues:
+      driver.enabled: false
+      toolkit.enabled: false
+      cdi.enabled: true
+      cdi.nriPluginEnabled: false
+  prometheus:
+    mode: install
+    version: ""
+    customHelmValues: {}
+```
+
+</div>
+<div className="space-y-4">
+
+- The installer installs the real GPU Operator and Prometheus. The host already provides the NVIDIA driver and Container Toolkit, so their installers are disabled.
+
+- The lab requires driver r615 or newer, toolkit 1.20.1 or newer, and a working NVIDIA runtime. CDI is enabled; the GPU Operator’s CDI NRI plugin is disabled for GPU fractioning. Containerd’s own NRI support is enabled separately during bootstrap.
+
+- The GPU Operator version is pinned. The empty Prometheus version delegates selection to the installer.
+
+</div>
+</ConfigurationColumns>
+
+### Features
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+features:
+  knative:
+    mode: install
+    version: ""
+    customHelmValues: {}
+```
+
+</div>
+<div className="space-y-4">
+
+- Knative enables standard inference workloads. `mode: install` asks the installer to deploy it.
+
+- This feature uses `cluster.inference.wildcardDomain`, shown in the Run:ai Cluster snapshot.
+
+</div>
+</ConfigurationColumns>
+
+### Keep system services on real hardware
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+controlPlane:
+  customHelmValues:
+    global.affinity:
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: workshop.runai.dev/compute
+                  operator: In
+                  values:
+                    - real
+```
+
+</div>
+<div className="space-y-4">
+
+Bootstrap adds this affinity under **both** `controlPlane.customHelmValues` and `cluster.customHelmValues`. The snapshot shows the control plane copy.
+
+The required affinity selects nodes labeled `workshop.runai.dev/compute: real`, keeping platform services off simulated nodes. It supplements the component settings shown above in the rendered configuration.
+
+</div>
+</ConfigurationColumns>
+
+## Validate Run:ai installer configuration
+
+Before applying any changes, check your configuration against the target cluster
+
+```bash
+./runai-installer-linux-amd64  install --config config.yaml --preflight-only
+```
+
+<Callout type="note" title="Same-cluster deployment">
+As preparation for this Lab environment. Run:ai was already installed using a same-cluster deployment: control plane and cluster services share the same Kubernetes cluster.
+</Callout>
+
+```
+./runai-installer-linux-amd64  install --config config.yaml
+```
+
+```yaml
+TODO: Copy example
+```
+
+## Explore the installed services
+
+After installation completes successfully, verify that the NVIDIA Run:ai pods are running:
+
+List the existing Helm releases and their namespaces.
+
+```bash
+helm list -A
+```
+
+Inspect control plane Pods.
+
+```bash
+kubectl get pods -n runai-backend
+```
+
+Explore the dependencies on the runai-cluster helm chart
+
+```bash
+helm show chart runai/runai-cluster 
+```
+Expected outcome:
+
+```yaml
+apiVersion: v2
+appVersion: 2.26.50
+dependencies:
+- condition: runai-engine.enabled
+  name: runai-engine
+  repository: https://nvcr.io/artifactory/op-charts-prod/
+  version: v3.41.19
+- condition: karta.enabled
+  name: karta
+  repository: oci://ghcr.io/run-ai/karta
+  version: 0.1.0
+- condition: development.includeCRDsInReleaseManifest
+  name: crds
+  repository: file://charts/crds
+  version: 0.0.0
+description: Run:ai Cluster Installation
+kubeVersion: '>=1.19.0-0'
+name: runai-cluster
+version: 2.26.50
+```
+
+Inspect cluster-service Pods.
+
+```bash
+kubectl get pods -n runai
+```
+
+Inspect the real GPU Operator's Pods.
+
+```bash
+kubectl get pods -n gpu-operator
+```
+
+Inspect Prometheus Pods.
+
+```bash
+kubectl get pods -n prometheus
+```
+
+## Open the Run:ai UI
+
+### Map the hostname on your computer
+
+Open your workshop instance in the [Brev console](https://brev.nvidia.com/) and copy the VM’s **Public IP**. Use its public address, not its private cluster address. The VM must be running and reachable from your computer on HTTPS port 443.
+
+On **your local macOS or Linux computer**, open `/etc/hosts` with administrator permissions. Run this command in a local terminal, outside the workshop’s embedded VM shell:
+
+```bash-ref
+sudo bash -c 'echo "YOUR_PUBLIC_IP runai.brev.cloud" >> /etc/hosts'
+```
+
+This local hostname mapping sends your browser to the Brev VM while preserving the hostname expected by Run:ai’s Gateway, certificates, and login redirects. `/etc/hosts` does not support wildcard entries. If the VM’s public IP changes after a restart, update this mapping. Remove the entry when you finish using the lab.
+
+### Retrieve your credentials
+
+Read the generated administrator username.
+
+```bash
+kubectl get configmap runai-backend-tenants-manager -n runai-backend -o jsonpath='{.data.ADMIN_USERNAME}'
+```
+
+Retrieve the generated administrator password for this personal workshop VM.
+
+```bash
+kubectl get secret runai-backend-gen-tenants-manager -n runai-backend -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d
+```
+
+### Sign in to Run:ai
+
+<AppLaunchButton label="Open the Run:ai UI" />  in your local browser and sign in with the administrator credentials retrieved above. 
+
+The UI may take up to 15 minutes to become available after installation.
+
+After signing in, complete any initial onboarding prompts and change the initial password. Confirm that your lab cluster appears as **Connected**. A fresh installation may show the onboarding wizard before the main overview.
+
+### First look after login
+
+After onboarding, open **Resources → Clusters** to check the connection. The screenshot below shows the Run:ai interface and the **Connected** status to look for. Your cluster name, Kubernetes version, and available navigation may differ.
+
+<figure className="my-7">
+  <a href="/images/runai-clusters-reference.png" target="_blank" rel="noreferrer" aria-label="Open the Run:ai cluster UI screenshot at full size">
+    <img
+      src="/images/runai-clusters-reference.png"
+      alt="Run:ai UI after login with Resources selected, the Clusters table open, and an example cluster marked Connected."
+      width="2550"
+      height="1240"
+      className="h-auto w-full rounded-xl border border-[var(--color-line)]"
+    />
+  </a>
+  <figcaption className="mt-3 text-sm text-[var(--color-fg-mut)]">
+    Post-login reference: Resources → Clusters. Source: <a href="https://github.com/dsx-ai-factory/run-ai/blob/3.0.26/docs/assets/clusters-new.png" target="_blank" rel="noreferrer">NVIDIA Run:ai 3.0.26 documentation</a>. Open the image for a larger view.
+  </figcaption>
+</figure>
+
+
+
+[Guided installation](https://docs.nvidia.com/run-ai/self-hosted/v3.0/documentation/installation-and-configuration/install/guided-installation) · [Configuration reference](https://docs.nvidia.com/run-ai/self-hosted/v3.0/documentation/installation-and-configuration/install/guided-installation/configuration-reference) · [Pinned same-cluster guide](https://github.com/dsx-ai-factory/run-ai/blob/3.0.26/docs/installation-and-configuration/installation/guided-installation/connected/same-cluster.md)

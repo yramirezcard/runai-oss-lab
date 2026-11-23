@@ -1,6 +1,8 @@
 install:
   mode: full_installation
   connectivity: connected
+registry:
+  type: ngc # Community distribution; no support-entitled registry credentials.
 controlPlane:
   enabled: true
   domain: runai.brev.cloud
@@ -8,7 +10,8 @@ controlPlane:
     certPath: cp-cert.pem
     keyPath: cp-key.pem
     caChainPath: ca.crt
-  version: "" # Omit to install the latest supported version
+    generateSelfSigned: true
+  version: "3.0.26" # Workshop pin; override through config/defaults.env
   customHelmValues:
     supportEntitled: false # Support-Entitled Release only
     telemetryService.enabled: false # Support-Entitled Release only
@@ -23,9 +26,10 @@ cluster:
     certPath: cluster-cert.pem
     keyPath: cluster-key.pem
     caChainPath: ca.crt
+    generateSelfSigned: true
   inference:
     wildcardDomain: "*.runai.brev.cloud" # Required when features.knative.mode is install
-  version: "" # Omit to install the latest supported version
+  version: "3.0.26" # Workshop pin; override through config/defaults.env
   #customHelmValues:
 
 externalConnection:
@@ -41,10 +45,10 @@ prerequisites:
     customHelmValues:
       # Use the preinstalled host driver and NVIDIA Container Toolkit.
       # Host prerequisites: NVIDIA runtime mode "auto" and K3s
-      # default-runtime "nvidia". This profile does not enable GPU fractions.
+      # default-runtime "nvidia", driver >=615, toolkit >=1.20.1, and NRI enabled.
       driver.enabled: false
       toolkit.enabled: false
-      cdi.enabled: false
+      cdi.enabled: true
       cdi.nriPluginEnabled: false
   prometheus:
     mode: install

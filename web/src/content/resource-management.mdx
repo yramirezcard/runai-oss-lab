@@ -1,0 +1,152 @@
+Imagine two teams sharing a GPU fleet: **research** trains models, while **production** serves them. Both belong to **engineering**. How do you give research a dependable share, let it use spare GPUs, and keep production's capacity recoverable?
+
+**KAI Resource Management (KRM)** is a Kubernetes-native resource management layer for KAI Scheduler.
+KAI Scheduler decides which pod runs on which node and when. **KRM** decides everything around that: which teams exist, how much of the cluster each may use, which nodes belong to which slice of the cluster, and where a submitted workload should be placed.
+
+KRM adds five things:
+
+- **Node pools** — `named slices` of the cluster's nodes, each with its own scheduler configuration.
+- **Departments and projects** — a team hierarchy, cluster-scoped: departments can nest, and projects sit at the bottom.
+- **Queues** — per-project, per-node-pool quota with a guaranteed share, a hard ceiling, and a weight that governs how idle capacity is shared out.
+- **Project namespaces** — created and maintained for you, so a team gets a place to submit work.
+- ** Automatic placement** — a submitted workload is put on the right node pool and charged to the right queue, without the user naming either.
+
+
+<KrmArchitecture />
+
+`KRM` translates policy and prepares placement metadata; `KAI Scheduler` consumes that information to schedule Pods. The upstream services are **krm-operator**, **nodepool-controller**, **project-controller**, and **pod-group-assigner**.
+
+Query the deployment that corresponds to the kai-operator
+```bash
+kubectl get deploy -n runai krm-operator
+```
+List deployments that are managed by krm-operator
+
+```bash
+kubectl get deploy -n runai -l app.kubernetes.io/managed-by=krm-operator
+```
+
+## The object model
+
+KRM's policy objects are **cluster scoped**. Namespaces and the workloads inside them form the namespaced part of the model.
+
+Suppose engineering can use **8 H100 GPUs**. Research and production each deserve **4**, and either may grow to **8** when the other is idle. A namespace gives each team a place for objects, and ResourceQuota can enforce a cap. Lending idle capacity and reclaiming a team's share require scheduling policy.
+
+Here is the vocabulary through that example:
+
+- A **NodePool**, `h100` and `a100`, groups the H100  and A100 nodes and their corresponding scheduling settings.
+- A **Department**, `engineering`, holds the budget shared by both teams.
+- Two **Projects**, `research` and `production`, define team entitlements and provide workload namespaces.
+- A **Queue for each owner and pool** carries the scheduler's guarantee and ceiling.
+- **Placement assignment** connects submitted work to an eligible pool and its project's queue.
+
+
+<KrmObjectModel />
+
+A project has at most one parent department; departments can nest. A node belongs to exactly one pool. Nodes not claimed by another pool enter the catch-all **default** pool. Pool membership comes from node labels.
+
+### From a team member's Pod to a node
+
+Research submits an ordinary Pod in its project namespace. Under the example's scheduler enforcement and default pool settings, the author can leave the queue and pool selection to the platform. Watch the handoffs as the workload gains its scheduling context:
+
+<KrmPlacementExample />
+
+The namespace supplies project identity; the PodGroup receives the selected pool and queue. KAI Scheduler then evaluates quota and node fit. Assignment alone does not guarantee immediate scheduling. See [workload placement](https://github.com/kai-scheduler/kai-resource-management/blob/main/docs/concepts/workload-placement.md).
+
+## Explore the resources in your installation
+
+### Discover the installed interfaces
+
+List KRM's upstream API resources before querying its object model.
+
+```bash
+kubectl api-resources --api-group=kai.resources
+```
+
+Find the scheduler's shard API, which KRM uses to configure scheduling per pool.
+
+```bash
+kubectl api-resources --api-group=kai.scheduler
+```
+
+Find the Queue and PodGroup APIs used by the scheduler.
+
+```bash
+kubectl api-resources --api-group=scheduling.run.ai
+```
+
+
+### Node pools and nodes
+
+In the example, the h100 pool selects the H100 fleet. List each existing pool's selection rule and reported phase.
+
+```bash
+kubectl get nodepools.kai.resources -o custom-columns='NAME:.metadata.name,PHASE:.status.phase,LABEL-KEY:.spec.labelKey,LABEL-VALUE:.spec.labelValue'
+```
+
+Compare pool labels with this workshop's real/simulated node labels. The upstream pool label is configurable; an absent default label can represent the catch-all pool.
+
+```bash
+kubectl get nodes -L workshop.runai.dev/compute,kai.scheduler/node-pool
+```
+
+Read the default pool object to see its scheduling settings.
+
+```bash
+kubectl get nodepools.kai.resources default -o yaml
+```
+
+### Departments and projects
+
+List the cluster's departments and their parent relationships.
+
+```bash
+kubectl get departments.kai.resources -o custom-columns='NAME:.metadata.name,PARENT:.spec.parent,POOLS:.spec.queues[*].nodepool'
+```
+
+List projects, their departments, and the namespace each controller reports.
+
+```bash
+kubectl get projects.kai.resources -o custom-columns='NAME:.metadata.name,DEPARTMENT:.spec.parent,NAMESPACE:.status.namespace,PHASE:.status.phase'
+```
+
+Read each the research project's declared pool entitlements and default placement preferences.
+
+```bash
+kubectl get projects.kai.resources -o yaml
+```
+
+### Derived queues and namespaces
+
+Look for the equivalent of research-h100 → engineering-h100. Compare queue parentage, GPU guarantees, ceilings, and surplus weights.
+
+```bash
+kubectl get queues.scheduling.run.ai -o custom-columns='NAME:.metadata.name,PARENT:.spec.parentQueue,GPU-QUOTA:.spec.resources.gpu.quota,GPU-LIMIT:.spec.resources.gpu.limit,SURPLUS-WEIGHT:.spec.resources.gpu.overQuotaWeight'
+```
+
+Read queue labels, owner references, and allocation status to connect the policy objects with what the scheduler consumes.
+
+```bash
+kubectl get queues.scheduling.run.ai research -o yaml
+```
+
+List namespace-to-project labels. Compare these with the Project's **status.namespace**; an integrated installation may configure a different label key.
+
+```bash
+kubectl get namespaces -l 'runai/queue' -L 'runai/queue'
+```
+
+### Scheduler shards and KRM configuration
+
+Read the scheduler partitions generated for the installed pools.
+
+```bash
+kubectl get schedulingshards.kai.scheduler -o custom-columns='NAME:.metadata.name,PARTITION:.spec.partitionLabelValue'
+```
+
+Read KRM's configuration and conditions to find its scheduler name, configured label keys, and service status.
+
+```bash
+kubectl get krmconfigs.kai.resources krm-config -o yaml
+```
+

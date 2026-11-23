@@ -133,7 +133,7 @@ run_module() {
     local module="$1"
     shift
     info "── ${module} ──"
-    if ! "$ROOT/modules/$module" "$@"; then
+    if ! bash "$ROOT/modules/$module.sh" "$@"; then
         die "${module} failed. See ${LOG_FILE}"
     fi
     echo

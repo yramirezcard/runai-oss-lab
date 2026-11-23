@@ -1,0 +1,93 @@
+## GPU Fractioning Operator introduction
+
+**GPU Fractioning Operator** is the open-source node-level component for sharing a physical GPU with enforced per-container memory boundaries. KAI Scheduler assigns the device and fraction; the fractioning stack applies the memory limit and reports per-pod GPU telemetry.
+
+The operator reconciles **GpuFractioningConfig**. **fractiond** integrates with the container runtime through NRI, **mpsd** supervises NVIDIA MPS with memory accounting, and **metricsd** exports GPU memory and utilization measurements. Memory limits and compute-sharing policy are related but distinct. See the [upstream architecture](https://github.com/kai-scheduler/gpu-fractioning#gpu-fractioning-operator).
+
+This chapter inspects the installed configuration and existing workloads. It does not create CUDA probes or claim that a readiness condition proves runtime enforcement.
+
+## Inspect the physical device
+
+Read the host GPU model, driver version, device memory, and current processes.
+
+```bash
+nvidia-smi
+```
+
+The real H100 appears here. KWOK's simulated GPUs do not represent devices visible to the NVIDIA driver.
+
+## Discover the configuration API
+
+List the fractioning resources served by this cluster.
+
+```bash
+kubectl api-resources --api-group=gpu-fractioning.kai.scheduler
+```
+
+Where the API is available, read the operator configuration and its conditions.
+
+```bash
+kubectl get gpufractioningconfigs.gpu-fractioning.kai.scheduler -o yaml
+```
+
+Look for the node selector, runtime class, fractioning-agent settings, metrics settings, and Ready-related conditions. An absent resource type means this release does not expose that upstream API; an empty list means the type exists without a configuration object.
+
+## Inspect the GPU stack
+
+Read the NVIDIA GPU Operator's configured driver, toolkit, device-plugin, and CDI settings.
+
+```bash
+kubectl get clusterpolicies.nvidia.com -o yaml
+```
+
+List available runtime classes.
+
+```bash
+kubectl get runtimeclasses.node.k8s.io
+```
+
+The configured runtime and containerd NRI integration must agree with the fractioning stack. The lab's candidate profile uses a preinstalled driver and toolkit. Inspect the installed versions and conditions instead of inferring support from a running controller alone.
+
+## Inspect node-level components
+
+List DaemonSets and compare desired, current, and ready counts.
+
+```bash
+kubectl get daemonsets -A -o wide
+```
+
+Find fractioning-related Pods and check which nodes host them.
+
+```bash
+kubectl get pods -A -o wide | grep -Ei 'NAMESPACE|fraction|mps'
+```
+
+Read the real node's conditions, labels, and resource details.
+
+```bash
+kubectl describe nodes -l workshop.runai.dev/compute=real
+```
+
+In the upstream stack, the **gpu-fractioning.nvidia.com/Ready** node condition complements the configuration object's readiness. Simulated nodes cannot establish fractioning support.
+
+## Inspect existing workload requests
+
+Read existing Pod annotations to find declared per-container GPU-memory requests, limits, and assigned devices.
+
+```bash
+kubectl get pods -A -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,NODE:.spec.nodeName,ANNOTATIONS:.metadata.annotations'
+```
+
+The upstream annotation pattern is **nvidia.com/container.CONTAINER.gpu-memory.request** and **nvidia.com/container.CONTAINER.gpu-memory.limit**, where CONTAINER is the actual container name. Scheduling intent in an annotation is different from runtime enforcement.
+
+<Callout type="note" title="What these observations establish">
+Configuration, placement, and readiness show how the stack is configured and whether its controllers report healthy. Proving a hard memory boundary requires real CUDA allocation evidence on the H100. This read-only walkthrough does not create that evidence, and synthetic Running status cannot replace it.
+</Callout>
+
+The metrics sidecar exposes per-pod GPU memory and utilization data, including normalized utilization for fractional allocations. Inspect configured monitoring targets when they are present.
+
+```bash
+kubectl get podmonitors.monitoring.coreos.com -A
+```
+
+[GPU Fractioning Operator](https://github.com/kai-scheduler/gpu-fractioning#gpu-fractioning-operator) · [Configuration and telemetry](https://github.com/kai-scheduler/gpu-fractioning/blob/main/README.md)

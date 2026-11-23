@@ -1,0 +1,5 @@
+---
+- name: Run simulation phase with shared defaults and overrides
+  ansible.builtin.command:
+    argv: [bash, "{{ repo_root }}/scripts/30-simulation.sh"]
+  changed_when: false

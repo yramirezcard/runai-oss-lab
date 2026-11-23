@@ -1,0 +1,69 @@
+## Workload Map introduction
+
+**Workload Map** is an open-source description layer for Kubernetes workloads. A Deployment, JobSet, RayCluster, or LeaderWorkerSet stores its pod templates, replicas, and status in different fields. Workload Map lets consumers locate those concepts through a shared structural definition.
+
+The project calls these definitions **Karta** objects. Its Go SDK interprets paths in a definition so controllers, schedulers, and tools can understand workload structure without a separate adapter for every resource kind. It also supports mutation APIs; this chapter only reads the prepared definitions, sample objects, and recorded output. See the [project overview](https://github.com/dsx-ai-factory/workload-map/tree/main).
+
+Workload Map describes structure. A workload controller creates workers, and a scheduler places their Pods. A structural description alone does not run a distributed job.
+
+## Compare two workload shapes
+
+Read the prepared JobSet example and find the leader and worker entries under **replicatedJobs**.
+
+```bash
+cat workload-map/docs/examples/quickstart/jobset.yaml
+```
+
+Read the LeaderWorkerSet example and find its group replica count, group size, leader template, and worker template.
+
+```bash
+cat workload-map/docs/examples/quickstart/lws.yaml
+```
+
+These are upstream sample files, not workloads this lesson applies. Their embedded status fields are example data. Compare how the two schemas express roles and replication without interpreting either file as observed cluster status.
+
+## Read the common definitions
+
+Read the JobSet Karta to see how paths identify components, templates, scaling, and status.
+
+```bash
+cat workload-map/docs/catalog/jobset-x-k8s-io-jobset-v1alpha2.yaml
+```
+
+Read the LeaderWorkerSet Karta and compare the same concepts.
+
+```bash
+cat workload-map/docs/catalog/leaderworkerset-x-k8s-io-leaderworkerset-v1.yaml
+```
+
+Both definitions give a consumer a common vocabulary while retaining the workload's native schema. That structural knowledge can support Pod grouping and gang constraints; scheduling policy remains the scheduler's responsibility.
+
+## Inspect the prepared example output
+
+Read the output recorded when bootstrap built and ran the pinned upstream quickstart.
+
+```bash
+cat workload-map-example.txt
+```
+
+The record contains structural inspection and an offline mutation demonstration. It does not report live workload execution or change the cluster when you read it. Match each component and replica relationship to the two sample files.
+
+## Discover live definitions
+
+Check whether this installation serves the Karta API.
+
+```bash
+kubectl api-resources --api-group=run.ai
+```
+
+Where the Karta resource is listed, read its installed definitions.
+
+```bash
+kubectl get kartas.run.ai
+```
+
+<Callout type="note" title="Library use does not require an installed Karta operator">
+The prepared source files and recorded example can be read without Kubernetes. An installation that consumes definitions through a library may not serve Karta objects. An empty API discovery result is different from an installed resource type with an empty object list.
+</Callout>
+
+[Workload Map](https://github.com/dsx-ai-factory/workload-map/tree/main) · [Pinned quickstart](https://github.com/dsx-ai-factory/workload-map/tree/bb13880e96e77087f074d6a04e5b6696762f6d3f/docs/examples/quickstart) · [Definition catalog](https://github.com/dsx-ai-factory/workload-map/tree/main/docs/catalog)

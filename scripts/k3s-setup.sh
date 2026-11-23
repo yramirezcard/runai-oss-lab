@@ -8,7 +8,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "$SCRIPT_DIR/lib/common.sh"
 
 VERSION="${INSTALL_K3S_VERSION:-v1.37.2+k3s1}"
-TIMEOUT=3000
+TIMEOUT=300
 TLS_SANS=()
 
 show_usage() {
@@ -18,7 +18,7 @@ Install K3s on this host as a server that also runs workloads.
 Run as root (for example, sudo $0).
 
 Options:
-  --version VERSION    Pin a K3s release (default: official stable channel)
+  --version VERSION    Pin a K3s release (default: workshop-pinned release)
   --tls-san HOST       Add an API certificate hostname or IP; repeatable
   --timeout SECONDS    Readiness timeout per stage (default: 300)
   -h, --help           Show this help

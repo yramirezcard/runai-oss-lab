@@ -1,0 +1,28 @@
+# FGO v0.2.0. This release simulates only nodes in its labeled pool.
+gpuOperator:
+  enabled: false
+runtimeClass:
+  enabled: false
+devicePlugin:
+  enabled: false
+kwokGpuDevicePlugin:
+  enabled: true
+draPlugin:
+  enabled: false
+kwokDraPlugin:
+  enabled: false
+migFaker:
+  enabled: false
+statusUpdater:
+  disableNodeLabeling: true
+statusExporter:
+  enabled: false
+  kwok:
+    prometheusRule:
+      enabled: false
+topology:
+  nodePools:
+    workshop:
+      gpuCount: 3
+      gpuProduct: NVIDIA-H100-80GB-HBM3
+      gpuMemory: 81920

@@ -1,0 +1,73 @@
+## Connect the modules through existing objects
+
+Trace an existing workload from organizational policy to placement. Each query reads a different layer; together they help explain how the four modular components cooperate.
+
+## Find the project boundary
+
+List namespaces and their upstream project labels.
+
+```bash
+kubectl get namespaces -L kai/project
+```
+
+Where the KRM API is exposed, compare each Project's reported namespace and parent department.
+
+```bash
+kubectl get projects.kai.resources -o custom-columns='NAME:.metadata.name,DEPARTMENT:.spec.parent,NAMESPACE:.status.namespace'
+```
+
+A namespace label is a useful link, but actual Project status and the installation's configured label keys are the authoritative relationship.
+
+## Follow entitlement to the queue
+
+Read existing queue ownership, parentage, resource policy, and allocation status.
+
+```bash
+kubectl get queues.scheduling.run.ai -o yaml
+```
+
+Find the queue associated with your chosen workload rather than constructing a name from its namespace.
+
+## Follow the scheduling group
+
+Read PodGroup ownership and queue labels.
+
+```bash
+kubectl get podgroups.scheduling.run.ai -A -o yaml
+```
+
+Inspect Pod ownership, scheduler selection, and assigned nodes.
+
+```bash
+kubectl get pods -A -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,OWNER:.metadata.ownerReferences[0].kind,SCHEDULER:.spec.schedulerName,NODE:.spec.nodeName'
+```
+
+A controller owner identifies which workload created a Pod. A PodGroup records its scheduling group. The scheduler and assigned node connect that group to placement. A fresh, idle lab may have no user workload to trace yet.
+
+## Distinguish physical execution from simulated placement
+
+Identify the real and simulated nodes and their allocatable GPUs.
+
+```bash
+kubectl get nodes -o custom-columns=NAME:.metadata.name,COMPUTE:'.metadata.labels.workshop\.runai\.dev/compute',GPU:'.status.allocatable.nvidia\.com/gpu'
+```
+
+Inspect current activity on the physical H100.
+
+```bash
+nvidia-smi
+```
+
+An allocated simulated GPU is a scheduling unit, not a busy physical device. If an existing workload uses a memory fraction, its annotations and placement show intent; real CUDA or telemetry evidence is needed to establish execution and enforcement.
+
+## Bring workload structure into the explanation
+
+Read a prepared LeaderWorkerSet to identify the roles and replica relationships that Workload Map describes.
+
+```bash
+cat workload-map/docs/examples/quickstart/lws.yaml
+```
+
+Explain the chain in your own words: **KRM defines entitlement and placement context → Workload Map describes workload structure → KAI Scheduler places the scheduling group → GPU Fractioning Operator enforces memory boundaries for fractional GPU containers on supported real nodes**. These are distinct responsibilities, and not every workload needs every component.
+
+[Platform architecture](https://github.com/dsx-ai-factory/run-ai) · [KAI Scheduler](https://github.com/kai-scheduler/KAI-Scheduler#key-features) · [KAI Resource Management](https://github.com/kai-scheduler/kai-resource-management) · [Workload Map](https://github.com/dsx-ai-factory/workload-map) · [GPU Fractioning Operator](https://github.com/kai-scheduler/gpu-fractioning)

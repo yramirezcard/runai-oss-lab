@@ -1,0 +1,151 @@
+@import "tailwindcss";
+
+/* ===== NVIDIA green with neutral surfaces, in dark and light modes ===== */
+:root {
+  --color-kai: #76b900;
+  --color-kai-bright: #a3d940;
+  --color-kai-dim: #416600;
+  --color-accent: #76b900;
+  --color-accent-bright: #b3e45a;
+
+  /* dark shell — lifted a few stops so it's not a black hole, panels separate clearly */
+  --color-bg: #101010;
+  --color-bg-2: #171717;
+  --color-panel: #1c1c1c;
+  --color-panel-2: #262626;
+  --color-line: #333333;
+  --color-line-2: #484848;
+
+  --color-fg: #f5f5f5;
+  --color-fg-dim: #d6d6d6;
+  --color-fg-mut: #a3a3a3;
+
+  /* fenced code blocks + terminal (dark values here; light overridden below) */
+  --color-code-bg: #141414;
+  --color-code-fg: #d6d6d6;
+  --color-term-bg: #111111;
+
+  /* inline `code` chips — theme-aware (separate from fenced blocks) */
+  --color-chip-bg: #262d1e;
+  --color-chip-fg: #b3e45a;
+
+  /* syntax-highlight tokens (dark) — adapt per theme so code reads on either background */
+  --hl-comment: #6b7c93;
+  --hl-keyword: #c792ea;
+  --hl-string:  #a9e46b;
+  --hl-number:  #f78c6c;
+  --hl-title:   #82aaff;
+  --hl-attr:    #ffcb6b;
+  --hl-built:   #7fdbff;
+
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* Light mode — toggled via document.documentElement.dataset.theme = "light" */
+:root[data-theme="light"] {
+  --color-kai: #76b900;
+  --color-kai-bright: #467000;
+  --color-kai-dim: #cfe5aa;
+  --color-accent: #76b900;
+  --color-accent-bright: #467000;
+
+  --color-bg: #ffffff;
+  --color-bg-2: #f2f2f2;
+  --color-panel: #f7f7f7;
+  --color-panel-2: #ededed;
+  --color-line: #dedede;
+  --color-line-2: #c4c4c4;
+
+  --color-fg: #1a1a1a;
+  --color-fg-dim: #404040;
+  --color-fg-mut: #636363;
+
+  /* light code blocks + terminal — dark text on a soft light panel (matches the page) */
+  --color-code-bg: #f2f2f2;
+  --color-code-fg: #303030;
+  --color-term-bg: #f5f5f5;
+
+  --color-chip-bg: #edf3e4;
+  --color-chip-fg: #3e6500;
+
+  /* syntax-highlight tokens (light) */
+  --hl-comment: #6a737d;
+  --hl-keyword: #9c27b0;
+  --hl-string:  #0a7d3c;
+  --hl-number:  #b25000;
+  --hl-title:   #1a56c4;
+  --hl-attr:    #b25000;
+  --hl-built:   #0b6b86;
+}
+html { transition: background-color 0.15s ease; }
+
+@theme inline {
+  --color-bg: var(--color-bg);
+  --color-kai: var(--color-kai);
+  --font-mono: var(--font-mono);
+}
+
+html, body { background: var(--color-bg); color: var(--color-fg); }
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  line-height: 1.6;
+  /* subtle depth — a couple of soft brand glows, fixed so they don't scroll */
+  background-image:
+    radial-gradient(48rem 24rem at 85% -8%, color-mix(in srgb, var(--color-kai) 10%, transparent), transparent 60%),
+    radial-gradient(42rem 22rem at -5% 4%, color-mix(in srgb, var(--color-accent) 8%, transparent), transparent 55%);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
+}
+::selection { background: rgba(118, 185, 0, 0.30); }
+* { box-sizing: border-box; }
+
+/* focus visibility for keyboard users */
+:focus-visible { outline: 2px solid var(--color-kai); outline-offset: 2px; border-radius: 4px; }
+
+/* ---- prose (MDX content) ---- */
+.prose { overflow-wrap: anywhere; color: var(--color-fg-dim); font-size: 1rem; line-height: 1.78; }
+.prose > * + * { margin-top: 18px; }
+.prose h1, .prose h2, .prose h3 { color: var(--color-fg); font-weight: 700; letter-spacing: -0.02em; line-height: 1.2; scroll-margin-top: 5rem; }
+.prose h2 { font-size: 1.5rem; margin-top: 44px; }
+.prose h3 { font-size: 1.18rem; margin-top: 30px; }
+.prose strong { color: var(--color-fg); font-weight: 650; }
+.prose a { color: var(--color-kai-bright); border-bottom: 1px solid color-mix(in srgb, var(--color-kai-bright) 40%, transparent); }
+.prose ul, .prose ol { padding-left: 1.3em; }
+.prose ul { list-style: disc; }
+.prose ol { list-style: decimal; }
+.prose li + li { margin-top: 6px; }
+/* inline `code` chips */
+.prose code { font-family: var(--font-mono); font-size: 0.86em; background: var(--color-chip-bg); padding: 0.12em 0.44em; border-radius: 5px; color: var(--color-chip-fg); border: 1px solid var(--color-line); }
+/* block code inside a fenced <pre> must NOT get the inline-chip box — an inline <code> with a
+   border spanning multiple lines draws a border per line fragment (the "boxed lines" bug). */
+.prose pre code { background: transparent; border: 0; padding: 0; border-radius: 0; color: inherit; font-size: inherit; }
+.prose hr { border: none; border-top: 1px solid var(--color-line); margin: 32px 0; }
+.prose table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+.prose th, .prose td { border: 1px solid var(--color-line); padding: 8px 12px; text-align: left; }
+.prose th { background: var(--color-panel); color: var(--color-fg); }
+.prose blockquote { border-left: 3px solid var(--color-kai); background: var(--color-panel); padding: 10px 14px; border-radius: 0 8px 8px 0; color: var(--color-fg-mut); }
+
+/* keyboard keys */
+.prose kbd { font-family: var(--font-mono); font-size: 0.8em; background: var(--color-panel-2); border: 1px solid var(--color-line-2); border-bottom-width: 2px; border-radius: 5px; padding: 0.05em 0.4em; color: var(--color-fg); }
+
+/* ---- highlight.js token colors — theme-adaptive (no fixed light/dark hljs stylesheet) ---- */
+.hljs { color: var(--color-code-fg); background: transparent; }
+.hljs-comment, .hljs-quote { color: var(--hl-comment); font-style: italic; }
+.hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-section, .hljs-link,
+.hljs-meta .hljs-keyword { color: var(--hl-keyword); }
+.hljs-string, .hljs-symbol, .hljs-bullet, .hljs-addition, .hljs-template-tag,
+.hljs-template-variable, .hljs-quote { color: var(--hl-string); }
+.hljs-number, .hljs-regexp, .hljs-deletion { color: var(--hl-number); }
+.hljs-title, .hljs-name, .hljs-selector-id, .hljs-selector-class, .hljs-type { color: var(--hl-title); }
+.hljs-attr, .hljs-attribute, .hljs-variable, .hljs-meta { color: var(--hl-attr); }
+.hljs-built_in, .hljs-builtin-name, .hljs-params { color: var(--hl-built); }
+.hljs-emphasis { font-style: italic; }
+.hljs-strong { font-weight: 700; }
+
+/* ---- xterm tweaks ---- */
+.xterm { padding: 10px; }
+html .xterm .xterm-viewport { background-color: var(--color-term-bg); }
+.xterm-viewport::-webkit-scrollbar { width: 8px; }
+.xterm-viewport::-webkit-scrollbar-thumb { background: var(--color-line-2); border-radius: 4px; }

@@ -1,0 +1,49 @@
+import type { MDXComponents } from "mdx/types";
+import { Callout } from "@/components/Callout";
+import { CodeBlock } from "@/components/CodeBlock";
+import { AppLaunchButton } from "@/components/AppLaunchButton";
+import { RunaiFeatures } from "@/components/RunaiFeatures";
+import { RunaiOrganization } from "@/components/RunaiOrganization";
+import { RunaiWorkflow } from "@/components/RunaiWorkflow";
+import { LabArchitecture } from "@/components/LabArchitecture";
+import { PlatformComponents } from "@/components/PlatformComponents";
+import { ConfigurationColumns } from "@/components/ConfigurationColumns";
+import { KrmObjectModel, KrmQuotaExample, KrmPlacementExample } from "@/components/KrmExamples";
+import { KrmArchitecture } from "@/components/KrmArchitecture";
+import { CommandTerminal } from "@/components/CommandTerminal";
+import { KaiArchitecture, QueueBasicDiagram, GangSchedulingAnimation, QueueHierarchy, ReclaimAnimation, PriorityClassDiagram, PreemptionAnimation, SchedulingCycle } from "@/components/diagrams/KaiVisuals";
+import { KaiOverview } from "@/components/KaiOverview";
+const components: MDXComponents = {
+  KaiOverview,
+  KaiArchitecture,
+  QueueBasicDiagram,
+  GangSchedulingAnimation,
+  QueueHierarchy,
+  ReclaimAnimation,
+  PriorityClassDiagram,
+  PreemptionAnimation,
+  SchedulingCycle,
+  Callout,
+  RunaiFeatures,
+  RunaiOrganization,
+  RunaiWorkflow,
+  LabArchitecture,
+  PlatformComponents,
+  ConfigurationColumns,
+  KrmArchitecture,
+  KrmObjectModel,
+  KrmQuotaExample,
+  KrmPlacementExample,
+  CommandTerminal,
+  AppLaunchButton,
+  pre: CodeBlock,
+  table: ({ children, ...props }) => (
+    <div className="my-5 max-w-full overflow-x-auto">
+      <table {...props}>{children}</table>
+    </div>
+  ),
+};
+export function useMDXComponents(): MDXComponents {
+  return components;
+}
+export { components as mdxComponents };

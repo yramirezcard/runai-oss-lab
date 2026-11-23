@@ -1,0 +1,5 @@
+---
+- name: Run host phase with shared defaults and overrides
+  ansible.builtin.command:
+    argv: [bash, "{{ repo_root }}/scripts/10-host.sh"]
+  changed_when: false
