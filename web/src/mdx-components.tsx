@@ -9,7 +9,9 @@ import { LabArchitecture } from "@/components/LabArchitecture";
 import { PlatformComponents } from "@/components/PlatformComponents";
 import { ConfigurationColumns } from "@/components/ConfigurationColumns";
 import { KrmObjectModel, KrmQuotaExample, KrmPlacementExample } from "@/components/KrmExamples";
+import { GpuFractioningArchitecture } from "@/components/GpuFractioningArchitecture";
 import { KrmArchitecture } from "@/components/KrmArchitecture";
+import { WorkloadMapLayers, WorkloadMapTree } from "@/components/WorkloadMapDiagrams";
 import { CommandTerminal } from "@/components/CommandTerminal";
 import { KaiArchitecture, QueueBasicDiagram, GangSchedulingAnimation, QueueHierarchy, ReclaimAnimation, PriorityClassDiagram, PreemptionAnimation, SchedulingCycle } from "@/components/diagrams/KaiVisuals";
 import { KaiOverview } from "@/components/KaiOverview";
@@ -31,6 +33,9 @@ const components: MDXComponents = {
   PlatformComponents,
   ConfigurationColumns,
   KrmArchitecture,
+  WorkloadMapLayers,
+  WorkloadMapTree,
+  GpuFractioningArchitecture,
   KrmObjectModel,
   KrmQuotaExample,
   KrmPlacementExample,
