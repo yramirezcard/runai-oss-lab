@@ -1,69 +1,602 @@
-## Workload Map introduction
+A researcher can submit a training Job today and a distributed inference workload tomorrow. Both need Pods, replicas, and status, but each Kubernetes API puts that information in different fields. How can a platform understand both without adding special code for every workload type?
 
-**Workload Map** is an open-source description layer for Kubernetes workloads. A Deployment, JobSet, RayCluster, or LeaderWorkerSet stores its pod templates, replicas, and status in different fields. Workload Map lets consumers locate those concepts through a shared structural definition.
+**Workload Map** is an open-source project that describes the structure of Kubernetes workloads. Its **Karta** definitions tell a consumer where to find pod templates, replica counts, roles, and status. The Go library reads those paths so controllers, schedulers, and tools can work with a common view. Workload-specific knowledge lives in the definition, rather than in a separate parser inside every tool.
 
-The project calls these definitions **Karta** objects. Its Go SDK interprets paths in a definition so controllers, schedulers, and tools can understand workload structure without a separate adapter for every resource kind. It also supports mutation APIs; this chapter only reads the prepared definitions, sample objects, and recorded output. See the [project overview](https://github.com/dsx-ai-factory/workload-map/tree/main).
+<WorkloadMapContract />
 
-Workload Map describes structure. A workload controller creates workers, and a scheduler places their Pods. A structural description alone does not run a distributed job.
+## Where Workload Map fits
 
-## Compare two workload shapes
+- `KRM` provides the team, queue, and placement context.
+- `Workload Map` describes what makes up a workload.
+- `KAI Scheduler` uses workload grouping and scheduling policy to place its Pods.
 
-Read the prepared JobSet example and find the leader and worker entries under **replicatedJobs**.
+<WorkloadMapLayers />
 
-```bash
-cat workload-map/docs/examples/quickstart/jobset.yaml
-```
+A **Karta describes a workload type**, such as Job or LeaderWorkerSet. It is shared across workloads of that type; it is not a separate object created for every research job. The workload's own controller still creates and manages its Pods.
 
-Read the LeaderWorkerSet example and find its group replica count, group size, leader template, and worker template.
+## Discover the installed definition API
 
-```bash
-cat workload-map/docs/examples/quickstart/lws.yaml
-```
-
-These are upstream sample files, not workloads this lesson applies. Their embedded status fields are example data. Compare how the two schemas express roles and replication without interpreting either file as observed cluster status.
-
-## Read the common definitions
-
-Read the JobSet Karta to see how paths identify components, templates, scaling, and status.
-
-```bash
-cat workload-map/docs/catalog/jobset-x-k8s-io-jobset-v1alpha2.yaml
-```
-
-Read the LeaderWorkerSet Karta and compare the same concepts.
-
-```bash
-cat workload-map/docs/catalog/leaderworkerset-x-k8s-io-leaderworkerset-v1.yaml
-```
-
-Both definitions give a consumer a common vocabulary while retaining the workload's native schema. That structural knowledge can support Pod grouping and gang constraints; scheduling policy remains the scheduler's responsibility.
-
-## Inspect the prepared example output
-
-Read the output recorded when bootstrap built and ran the pinned upstream quickstart.
-
-```bash
-cat workload-map-example.txt
-```
-
-The record contains structural inspection and an offline mutation demonstration. It does not report live workload execution or change the cluster when you read it. Match each component and replica relationship to the two sample files.
-
-## Discover live definitions
-
-Check whether this installation serves the Karta API.
+Run:ai, KAI Scheduler, KRM, and Workload Map are installed. First inspect the existing LWS definition. Then register JobSet, install its controller, and submit a workload through Run:ai.
 
 ```bash
 kubectl api-resources --api-group=run.ai
-```
-
-Where the Karta resource is listed, read its installed definitions.
-
-```bash
 kubectl get kartas.run.ai
 ```
 
-<Callout type="note" title="Library use does not require an installed Karta operator">
-The prepared source files and recorded example can be read without Kubernetes. An installation that consumes definitions through a library may not serve Karta objects. An empty API discovery result is different from an installed resource type with an empty object list.
-</Callout>
+## Read an existing Karta
 
-[Workload Map](https://github.com/dsx-ai-factory/workload-map/tree/main) · [Pinned quickstart](https://github.com/dsx-ai-factory/workload-map/tree/bb13880e96e77087f074d6a04e5b6696762f6d3f/docs/examples/quickstart) · [Definition catalog](https://github.com/dsx-ai-factory/workload-map/tree/main/docs/catalog)
+Use **krt-v1-leaderworkerset-x-k8s-io-leaderworkerset**, the lab's installed Karta for LeaderWorkerSet (LWS). The following queries isolate the [core concepts](https://github.com/dsx-ai-factory/workload-map/blob/main/docs/about/core-concepts.mdx) instead of printing the whole object. `jq` here reads the Karta JSON; the path strings it prints describe how a consumer reads workloads or Pods.
+
+### Root and child components
+
+<ConfigurationColumns>
+<div>
+
+```bash
+kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset \
+  -o json | jq '.spec.structureDefinition | {root: (.rootComponent | {name, kind}), children: [.childComponents[] | {name, kind, ownerRef}]}'
+```
+
+</div>
+<div>
+
+- The root identifies the workload API by group, version, and kind.
+
+- Each child names its parent with `ownerRef`. Follow these links to read the hierarchy.
+
+- A grouping component may have no Kubernetes kind; it can represent structure inside the workload.
+
+</div>
+</ConfigurationColumns>
+
+### Pod templates and scale
+
+<ConfigurationColumns>
+<div>
+
+```bash
+kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset \
+  -o json | jq '.spec.structureDefinition | (.rootComponent, .childComponents[]?) | {name, specDefinition, scaleDefinition} | with_entries(select(.value != null))'
+```
+
+</div>
+<div>
+
+- `specDefinition` locates a Pod template or its constituent fields.
+
+- `scaleDefinition` reads desired counts. LWS repeats groups with a leader and workers; inspect the expressions rather than treating every count as a Pod count.
+
+- Paths in these sections are evaluated against the workload object.
+
+</div>
+</ConfigurationColumns>
+
+### Roles, instances, and repeated groups
+
+<ConfigurationColumns>
+<div>
+
+```bash
+kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset \
+  -o json | jq '.spec.structureDefinition | (.rootComponent, .childComponents[]?) | {name, instanceIdPath, podSelector} | with_entries(select(.value != null))'
+```
+
+</div>
+<div>
+
+- A component instance is a distinct role with its own spec. A repeated group is a copy of the same structure.
+
+- `componentTypeSelector` attributes Pods to a component, such as leader or worker. `replicaSelector` identifies the repeated group.
+
+- Selector paths read **Pod** labels or annotations. An absent `instanceIdPath` is valid when roles are represented as separate components.
+
+</div>
+</ConfigurationColumns>
+
+### Workload status and lifecycle
+
+<ConfigurationColumns>
+<div>
+
+```bash
+kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset \
+  -o json | jq '.spec.structureDefinition.rootComponent | {statusDefinition, suspendDefinition} | with_entries(select(.value != null))'
+```
+
+</div>
+<div>
+
+- The root must explain how native workload status maps to common states.
+
+- Inspect condition names, phases, or expressions. A workload can match more than one state; no matching mapping means Undefined.
+
+- If present, `suspendDefinition` provides native suspend/resume operations; it is not required for every workload type.
+
+</div>
+</ConfigurationColumns>
+
+### Scheduling instructions and other managed kinds
+
+<ConfigurationColumns>
+<div>
+
+```bash
+kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset \
+  -o json | jq '.spec | {optimizationInstructions, additionalChildKinds: .structureDefinition.additionalChildKinds} | with_entries(select(.value != null))'
+```
+
+</div>
+<div>
+
+- Gang instructions describe grouping for a consumer; the scheduler decides admission and placement.
+
+- `additionalChildKinds`, when present, lists managed resource kinds outside the component tree. It supports permission management.
+
+- Compare the group selector with the LWS tree below: each group contains its own leader and worker.
+
+</div>
+</ConfigurationColumns>
+
+<WorkloadMapTree />
+
+## Defining a Karta
+
+### Check the starting state
+
+JobSet is the new workload type for this exercise. First check that its Karta is absent:
+
+```bash
+kubectl get kartas.run.ai | grep jobset
+```
+
+On a fresh lab, expect no matching row; `grep` returns exit code 1 for no match. An API or permission error is not evidence of absence. If a JobSet Karta is already listed, inspect it and skip the registration POST; do not delete an existing definition just to reproduce this starting state.
+
+The following snapshots split the [upstream JobSet Karta](https://github.com/dsx-ai-factory/workload-map/blob/main/docs/catalog/jobset-x-k8s-io-jobset-v1alpha2.yaml) into its parts. They are excerpts of one definition, not separate resources to apply. The [Run:ai guide](https://docs.nvidia.com/run-ai/self-hosted/v3.0/documentation/workloads-in-nvidia-run-ai/workload-types/extending-workload-support/defining-a-karta) describes the contract and registration API.
+
+### Resource identity and root component
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+apiVersion: run.ai/v1alpha1
+kind: Karta
+metadata:
+  name: jobset-x-k8s-io-jobset-v1alpha2
+spec:
+  structureDefinition:
+    rootComponent:
+      name: jobset
+      kind:
+        group: jobset.x-k8s.io
+        version: v1alpha2
+        kind: JobSet
+```
+
+</div>
+<div>
+
+- The outer `kind: Karta` identifies the description. The inner `kind: JobSet` identifies the workload it describes.
+
+- The root is named `jobset`; child components refer to that name.
+
+- The full group/version/kind and root status mapping are required. This fragment is not yet the complete definition.
+
+</div>
+</ConfigurationColumns>
+
+### Child component
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+childComponents:
+  - name: replicatedjob
+    kind:
+      group: batch
+      version: v1
+      kind: Job
+    ownerRef: jobset
+```
+
+</div>
+<div>
+
+- This belongs under `spec.structureDefinition`, next to `rootComponent`.
+
+- JobSet creates Kubernetes Jobs. The component describes that owned resource type.
+
+- `ownerRef: jobset` links it to the root component; it is a definition link, not a Kubernetes object name.
+
+</div>
+</ConfigurationColumns>
+
+### Locate the Pod template
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+specDefinition:
+  podTemplateSpecPath: .spec.replicatedJobs[].template.spec.template
+```
+
+</div>
+<div>
+
+- This belongs to the `replicatedjob` component.
+
+- `[]` visits each role entry in the JobSet. The remaining path reaches the embedded Pod template.
+
+- The library uses the template to read Pod resources and other settings. The JobSet and Job controllers still create the actual Pods.
+
+</div>
+</ConfigurationColumns>
+
+### Count the desired Pods
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+scaleDefinition:
+  replicasPath: .spec.replicatedJobs[] | .replicas * .template.spec.parallelism
+```
+
+</div>
+<div>
+
+- This also belongs to `replicatedjob`. Paths are **jq expressions**, so they can calculate values.
+
+- Multiply Job replicas by parallel Pods per Job, separately for each role.
+
+- The sample below has one leader and two worker Jobs, all with parallelism 1: **three desired Pods**. Each requests one GPU, for **three GPUs** in total.
+
+</div>
+</ConfigurationColumns>
+
+### Identify component instances
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+instanceIdPath: .spec.replicatedJobs[].name
+```
+
+</div>
+<div>
+
+- This child-component field extracts each role name.
+
+- The sample produces `leader` and `worker` instances with different Pod templates.
+
+- Two worker replicas are copies of the worker role, not two differently named roles.
+
+</div>
+</ConfigurationColumns>
+
+### Match live Pods to their role
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+podSelector:
+  componentInstanceSelector:
+    idPath: .metadata.labels["jobset.sigs.k8s.io/replicatedjob-name"]
+```
+
+</div>
+<div>
+
+- This child-component selector reads a **Pod**, not the JobSet.
+
+- JobSet labels each Pod with its replicated-job name. The value connects that Pod to the instance extracted above.
+
+- Ownership finds the workload; this selector identifies the role within it.
+
+</div>
+</ConfigurationColumns>
+
+### Read conditions and normalize status
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+statusDefinition:
+  conditionsDefinition:
+    path: .status.conditions
+    typeFieldName: type
+    statusFieldName: status
+    messageFieldName: message
+    reasonFieldName: reason
+  statusMappings:
+    completed:
+      - byConditions:
+          - type: Completed
+            status: "True"
+    failed:
+      - byConditions:
+          - type: Failed
+            status: "True"
+```
+
+</div>
+<div>
+
+- This belongs under `rootComponent`. It reads the JobSet's conditions.
+
+- `conditionsDefinition` locates the condition list and names its fields.
+
+- `statusMappings` translates controller-specific conditions into common statuses; it does not copy one Pod's phase.
+
+</div>
+</ConfigurationColumns>
+
+### Derive a state with an expression
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+running:
+  - byExpression:
+      expression: (.status.replicatedJobsStatus // []) | any(.active > 0 or .ready > 0) and all((.failed // 0) == 0)
+      expectedResult: "true"
+```
+
+</div>
+<div>
+
+- This is another entry under `statusDefinition.statusMappings`.
+
+- The upstream definition considers activity/readiness and failures across replicated Jobs. `//` supplies a fallback for missing or null fields.
+
+- This mapping does not mean every desired Pod is ready. Compare the expression with the native status when debugging.
+
+</div>
+</ConfigurationColumns>
+
+### Suspend and resume
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+suspendDefinition:
+  suspendActions:
+    - path: .spec.suspend
+      value: "true"
+  resumeActions:
+    - path: .spec.suspend
+      value: "false"
+```
+
+</div>
+<div>
+
+- This optional root-component section uses JobSet's native suspension field.
+
+- Values are JSON-encoded strings in the Karta; here they represent booleans.
+
+- The definition describes how a consumer changes the field. This walkthrough does not suspend the sample.
+
+</div>
+</ConfigurationColumns>
+
+### Describe scheduling groups
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+optimizationInstructions:
+  gangScheduling:
+    podGroups:
+      - name: job
+        members:
+          - componentName: replicatedjob
+            groupByKeyPaths:
+              - .metadata.labels["jobset.sigs.k8s.io/replicatedjob-name"]
+```
+
+</div>
+<div>
+
+- This belongs under `spec`, alongside `structureDefinition`.
+
+- This catalog revision uses `podGroups` and `members`. Its grouping key reads each Pod's role label.
+
+- Leader and worker have different keys. Do not infer a single three-Pod gang from this snippet; inspect the installed consumer's PodGroups. KAI can also use a native workload plugin with precedence over Karta.
+
+</div>
+</ConfigurationColumns>
+
+### Register JobSet with Run:ai
+
+A Kubernetes Karta and a Run:ai workload type are different parts of the integration. Register the type through **POST /api/v1/workload-types** so the platform has its metadata and Karta for each supported version. See [Workload Types API](https://docs.nvidia.com/run-ai/self-hosted/v3.0/documentation/workloads-in-nvidia-run-ai/workload-types/extending-workload-support/defining-a-karta#workload-types-api).
+
+The lab provides **jobset-workload-type.json**. From the lab working directory, copy the supplied file from the workshop checkout if needed, preserving any local copy:
+
+```bash
+cp -n "$(cat .workshop-repo)/jobset-workload-type.json" .
+jq '{name, group, categoryId, priorityId, preemptibility, versions: [.kartas[].spec.structureDefinition.rootComponent.kind.version]}' jobset-workload-type.json
+```
+
+The body names `JobSet`, its API group, category, priority, preemptibility, and the Karta. The supplied category and priority IDs must exist in your Run:ai organization; use the lab's prepared values. Have **RUNAI_URL** and an authorized **RUNAI_TOKEN** set in this terminal before continuing.
+
+```bash
+: "${RUNAI_URL:?Set RUNAI_URL to the lab Run:ai URL}"
+: "${RUNAI_TOKEN:?Set RUNAI_TOKEN to an authorized API token}"
+```
+
+Run the registration once, only if the type was absent:
+
+```bash
+curl --fail-with-body --silent --show-error \
+  --request POST \
+  "${RUNAI_URL}/api/v1/workload-types" \
+  -H "Authorization: Bearer ${RUNAI_TOKEN}" \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json' \
+  --data-binary @jobset-workload-type.json
+```
+
+A successful response confirms the API accepted the type. If it reports a conflict, inspect the existing type instead of repeating the POST. If it rejects a category or priority, correct the supplied IDs before retrying.
+
+### Install the JobSet controller
+
+The definition explains JobSet to Run:ai; the **JobSet CRD and controller must also exist** to reconcile its resources. Install the requested [JobSet v0.13.0 release](https://github.com/kubernetes-sigs/jobset/releases/tag/v0.13.0). This installs cluster-scoped APIs, permissions, webhooks, and a controller in `jobset-system`.
+
+```bash
+kubectl apply --server-side -f https://github.com/kubernetes-sigs/jobset/releases/download/v0.13.0/manifests.yaml
+```
+
+Wait for API establishment and controller readiness before submitting a workload:
+
+```bash
+kubectl wait --for=condition=Established crd/jobsets.jobset.x-k8s.io --timeout=120s
+kubectl rollout status deployment/jobset-controller-manager -n jobset-system --timeout=180s
+```
+
+### Validate the registered definition
+
+```bash
+kubectl get kartas.run.ai
+
+kubectl get kartas.run.ai jobset-x-k8s-io-jobset-v1alpha2 \
+  -o json | jq '.status'
+```
+
+Inspect conditions, reasons, and messages; the definition must be ready to use, not merely present. If the object has a platform-generated name instead, locate the JobSet row in the first listing and use that name in the status query. Controller installation and definition reconciliation can take time. If the controller is not ready, inspect its Pods and events in `jobset-system` before continuing.
+
+## Submit a JobSet through Run:ai
+
+Open the UI and follow the documented [YAML submission workflow](https://docs.nvidia.com/run-ai/self-hosted/v3.0/documentation/workloads-in-nvidia-run-ai/submit-via-yaml#creating-a-new-workload).
+
+<AppLaunchButton label="Open the Run:ai UI" />
+
+<figure className="my-7">
+  <a href="/images/runai-yaml-submission-reference.webp" target="_blank" rel="noreferrer" aria-label="Open the Run:ai YAML submission reference screenshot">
+    <img src="/images/runai-yaml-submission-reference.webp" alt="Run:ai Workloads page with the New Workload menu open and Via YAML available beneath Workspace, Training, and Inference." width="1600" height="769" className="h-auto w-full rounded-xl border border-[var(--color-line)]" />
+  </a>
+  <figcaption className="mt-2 text-sm text-[var(--color-fg-mut)]">Select Via YAML from the New Workload menu. Reference UI from the linked NVIDIA guide; the example workload list is not your lab's state.</figcaption>
+</figure>
+
+1. Go to **Workload manager → Workloads**.
+2. Click **+ NEW WORKLOAD → Via YAML** and select the lab cluster.
+3. Paste the YAML below. Confirm **JobSet** appears among supported workload types.
+4. Use the **research** project. The manifest sets `runai-research`; a project selected in the form overrides that namespace, so keep them aligned.
+5. Keep the prepared priority and preemptibility defaults, then click **CREATE WORKLOAD**.
+
+If **Via YAML** is missing, enable **General settings → Workloads → Submit supported workload types via YAML** with an administrator.
+
+```yaml
+apiVersion: jobset.x-k8s.io/v1alpha2
+kind: JobSet
+metadata:
+  name: jobset-sample
+  namespace: runai-research
+spec:
+  replicatedJobs:
+    - name: leader
+      replicas: 1
+      template:
+        spec:
+          parallelism: 1
+          completions: 1
+          template:
+            spec:
+              containers:
+                - name: leader
+                  image: runai.jfrog.io/demo/quickstart-demo
+                  resources:
+                    limits:
+                      nvidia.com/gpu: 1
+    - name: worker
+      replicas: 2
+      template:
+        spec:
+          parallelism: 1
+          completions: 1
+          template:
+            spec:
+              containers:
+                - name: worker
+                  image: runai.jfrog.io/demo/quickstart-demo
+                  resources:
+                    limits:
+                      nvidia.com/gpu: 1
+```
+
+Return to the **Workloads** table, filter to research, and open **jobset-sample**. Inspect its reported status, resource request, and structure. Identify the leader and worker roles beneath the root workload. If submission reports an unknown or unready type, return to Karta readiness checks.
+
+The example needs three allocatable GPUs and sufficient research entitlement to run all Pods concurrently. This workshop has simulated GPU capacity alongside its real GPU; inspect placement below. On simulated nodes, a Running phase demonstrates scheduling metadata, not actual GPU computation. Pending is a valid observation if quota, node fit, or group constraints prevent admission.
+
+## Connect structure to scheduling
+
+Use the JobSet you just submitted, rather than unrelated research workloads.
+
+### Compare the declared roles and live status
+
+```bash
+kubectl get jobsets.jobset.x-k8s.io jobset-sample -n runai-research -o json \
+  | jq '{roles: [.spec.replicatedJobs[] | {name, jobs: .replicas, parallelism: .template.spec.parallelism, desiredPods: (.replicas * .template.spec.parallelism)}], status: .status}'
+```
+
+Compare desired counts with the JobSet's reported status. The Karta reads these same workload fields; it does not create the Jobs or set their runtime status.
+
+### Follow the ownership chain and role labels
+
+```bash
+kubectl get jobs.batch -n runai-research -l jobset.sigs.k8s.io/jobset-name=jobset-sample \
+  -o custom-columns='JOB:.metadata.name,OWNER:.metadata.ownerReferences[*].name,ACTIVE:.status.active,READY:.status.ready'
+kubectl get pods -n runai-research -l jobset.sigs.k8s.io/jobset-name=jobset-sample \
+  -L jobset.sigs.k8s.io/replicatedjob-name -o wide
+```
+
+Expect one leader Job and two worker Jobs once the controller has reconciled the sample. Their Pods belong to Jobs, and those Jobs belong to **jobset-sample**. Use the label values to match each Pod to the `leader` or `worker` instance from the definition.
+
+### Read the sample's actual scheduling groups
+
+First inspect scheduling metadata on only this JobSet's Pods:
+
+```bash
+kubectl get pods -n runai-research -l jobset.sigs.k8s.io/jobset-name=jobset-sample -o json \
+  | jq '.items[] | {pod: .metadata.name,owners: .metadata.ownerReferences,labels: .metadata.labels,annotations: .metadata.annotations,scheduler: .spec.schedulerName,node: .spec.nodeName,phase: .status.phase}'
+```
+
+List research's PodGroups, then use the Pod's group metadata to find its corresponding group. Other research workloads may have groups in this listing too.
+
+```bash
+kubectl get podgroups.scheduling.run.ai -n runai-research -o json \
+  | jq '.items[] | {name: .metadata.name,owners: .metadata.ownerReferences,labels: .metadata.labels,minMember: .spec.minMember,status: .status}'
+```
+
+Compare the observed group boundaries and **minMember** with the definition's grouping key. Do you see separate roles or a combined group? A native KAI JobSet plugin can produce a different grouping from the Karta fallback. The PodGroup alone does not prove which integration produced it.
+
+Finally, trace the assigned queue and placement. KRM supplies the queue context; KAI evaluates entitlement, group membership, and node fit.
+
+```bash
+kubectl get pods -n runai-research -l jobset.sigs.k8s.io/jobset-name=jobset-sample \
+  -L kai.scheduler/queue,runai/queue -o wide
+kubectl get nodes -L workshop.runai.dev/compute
+```
+
+## Debug the sample
+
+Start with JobSet conditions and its Pods, then read namespace events to distinguish controller failures from scheduler waiting:
+
+```bash
+kubectl describe jobsets.jobset.x-k8s.io jobset-sample -n runai-research
+kubectl get events -n runai-research --sort-by=.lastTimestamp
+kubectl describe pods -n runai-research -l jobset.sigs.k8s.io/jobset-name=jobset-sample
+```
+
+- **No Jobs or Pods:** inspect the JobSet controller and its events; check suspension and webhook readiness.
+- **Pods Pending:** read their scheduling events and matching PodGroups. Compare queue entitlement, requested GPUs, and eligible node capacity.
+- **Image or container failures:** the workload reached execution; inspect Pod events and container status separately from Karta validation.
+- **Workload missing from the UI:** check the selected cluster/project and the workload type registration and readiness.

@@ -253,105 +253,86 @@ export function QueueHierarchy() {
 }
 
 export function ReclaimAnimation() {
-  const gpu = (
-    key: string,
-    fill: string,
-    stroke: string,
-    label = "GPU",
-  ) => (
+  const gpu = (key: string, protectedQuota = false) => (
     <g key={key}>
-      <rect width={40} height={30} rx={3} fill={fill} stroke={stroke} strokeWidth="1.5" />
-      <text x={20} y={19} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#fff">{label}</text>
+      <rect width="40" height="30" rx="4"
+        fill={protectedQuota ? "var(--color-kai)" : "var(--color-panel-2)"}
+        stroke={protectedQuota ? "var(--color-kai-bright)" : "var(--color-fg-mut)"}
+        strokeDasharray={protectedQuota ? undefined : "4 2"} strokeWidth="1.5" />
+      <text x="20" y="19" textAnchor="middle" fontSize="9.5" fontWeight="700"
+        fill={protectedQuota ? "#101010" : "var(--color-fg)"}>GPU</text>
     </g>
   );
 
-  const queueBox = (
-    x: number,
-    y: number,
-    title: string,
-    sub: string,
-    titleFill: string,
-  ) => (
+  const queueBox = (x: number, title: string) => (
     <g>
-      <rect x={x} y={y} width={270} height={180} rx={7} fill="color-mix(in srgb, var(--color-panel) 92%, white)" stroke="var(--color-line-2)" strokeWidth="1.5" />
-      <text x={x + 135} y={y + 25} textAnchor="middle" fontSize="13" fontWeight="800" fill={titleFill}>{title}</text>
-      <text x={x + 135} y={y + 43} textAnchor="middle" fontSize="10" fill="var(--color-fg-mut)">{sub}</text>
-      <text x={x + 18} y={y + 65} fontSize="9.5" fill="var(--color-fg-mut)">Quota</text>
-      <rect x={x + 18} y={y + 73} width={220} height={38} rx={5} fill="color-mix(in srgb, var(--color-fg) 5%, transparent)" stroke="var(--color-line)" />
-      <text x={x + 18} y={y + 130} fontSize="9.5" fill="var(--color-fg-mut)">Over-quota</text>
-      <rect x={x + 18} y={y + 138} width={220} height={36} rx={5} fill="color-mix(in srgb, var(--color-fg) 5%, transparent)" stroke="var(--color-line)" />
+      <rect x={x} y="225" width="300" height="210" rx="10" fill="var(--color-panel)" stroke="var(--color-line-2)" strokeWidth="1.5" />
+      <text x={x + 150} y="252" textAnchor="middle" fontSize="14" fontWeight="800" fill="var(--color-fg)">{title}</text>
+      <text x={x + 150} y="273" textAnchor="middle" fontSize="11" fill="var(--color-fg-mut)">Guaranteed quota: 4 GPUs</text>
+      <text x={x + 18} y="299" fontSize="11" fill="var(--color-kai-bright)">In-quota capacity</text>
+      <rect x={x + 18} y="307" width="264" height="42" rx="5" fill="var(--color-bg-2)" stroke="var(--color-kai)" />
+      <text x={x + 18} y="370" fontSize="11" fill="var(--color-fg-mut)">Borrowed over-quota capacity</text>
+      <rect x={x + 18} y="378" width="264" height="42" rx="5" fill="var(--color-bg-2)" stroke="var(--color-line-2)" strokeDasharray="5 4" />
     </g>
   );
 
   return (
-    <Frame title="Reclaim Between Queues" h={430}>
+    <Frame title="Reclaim Between Queues — Borrow, Then Restore Quota" h={500}>
       <style>{`
-        .rq-title { font-size: 12px; font-weight: 800; fill: var(--color-fg); text-anchor: middle; }
-        .rq-note { font-size: 10.5px; fill: var(--color-fg-mut); text-anchor: middle; }
-        .rq-pool { fill: color-mix(in srgb, var(--color-panel) 84%, white); stroke: var(--color-line-2); stroke-width: 1.5; rx: 6; }
+        .rq-title { font-size: 13px; font-weight: 800; fill: var(--color-fg); text-anchor: middle; }
+        .rq-note { font-size: 11px; fill: var(--color-fg-mut); text-anchor: middle; }
         .rq-phase-a { animation: rq-phase-a 12s ease-in-out infinite; }
         .rq-phase-b { animation: rq-phase-b 12s ease-in-out infinite; }
-        .rq-move-1 { animation: rq-move-1 12s ease-in-out infinite; }
-        .rq-move-2 { animation: rq-move-2 12s ease-in-out infinite; }
-        .rq-move-3 { animation: rq-move-3 12s ease-in-out infinite; }
-        .rq-move-4 { animation: rq-move-4 12s ease-in-out infinite; }
-        @keyframes rq-phase-a { 0%,30%{opacity:1} 42%,72%{opacity:0} 84%,100%{opacity:1} }
-        @keyframes rq-phase-b { 0%,30%{opacity:0} 42%,72%{opacity:1} 84%,100%{opacity:0} }
-        @keyframes rq-move-1 { 0%,28%{transform:translate(208px,337px)} 46%,74%{transform:translate(518px,272px)} 92%,100%{transform:translate(208px,337px)} }
-        @keyframes rq-move-2 { 0%,30%{transform:translate(260px,337px)} 48%,74%{transform:translate(570px,272px)} 92%,100%{transform:translate(260px,337px)} }
-        @keyframes rq-move-3 { 0%,32%{transform:translate(312px,337px)} 50%,74%{transform:translate(622px,272px)} 92%,100%{transform:translate(312px,337px)} }
-        @keyframes rq-move-4 { 0%,34%{transform:translate(364px,337px)} 52%,74%{transform:translate(674px,272px)} 92%,100%{transform:translate(364px,337px)} }
+        @keyframes rq-phase-a { 0%,28%{opacity:1} 38%,86%{opacity:0} 96%,100%{opacity:1} }
+        @keyframes rq-phase-b { 0%,48%{opacity:0} 56%,78%{opacity:1} 88%,100%{opacity:0} }
+        ${Array.from({ length: 4 }, (_, i) => `
+          .rq-move-${i + 1} { animation: rq-move-${i + 1} 12s ease-in-out infinite; }
+          @keyframes rq-move-${i + 1} {
+            0%,${28 + i * 2}% { transform:translate(${110 + i * 65}px,384px); opacity:1; }
+            ${46 + i * 2}%,78% { transform:translate(${530 + i * 65}px,313px); opacity:1; }
+            88% { transform:translate(${530 + i * 65}px,313px); opacity:0; }
+            89% { transform:translate(${110 + i * 65}px,384px); opacity:0; }
+            96%,100% { transform:translate(${110 + i * 65}px,384px); opacity:1; }
+          }
+        `).join("")}
       `}</style>
 
-      <text x="450" y="46" className="rq-title">Resource Pool (8 GPUs)</text>
-      <rect x="270" y="52" width="360" height="74" className="rq-pool" />
+      <text x="450" y="65" className="rq-title">Shared pool: 8 GPUs total</text>
+      <rect x="260" y="80" width="380" height="65" rx="8" fill="var(--color-panel)" stroke="var(--color-line-2)" />
       {Array.from({ length: 8 }, (_, i) => (
-        <g key={`pool-${i}`} transform={`translate(${282 + i * 43},75)`}>
-          {gpu(`pool-${i}`, "#888", "#666")}
+        <g key={`pool-${i}`} transform={`translate(${270 + i * 46},97)`}>
+          {gpu(`pool-${i}`)}
         </g>
       ))}
 
       <g className="rq-phase-a">
-        <text x="450" y="154" className="rq-title">Phase 1: Idle quota is borrowed</text>
-        <text x="450" y="171" className="rq-note">reclaim-low uses 8G: 4G protected quota + 4G borrowed over-quota; reclaim-high has 0G</text>
+        <text x="450" y="178" className="rq-title">1. Borrow while the other queue is idle</text>
+        <text x="450" y="199" className="rq-note">reclaim-low: 4 in-quota + 4 borrowed · reclaim-high: 0 allocated</text>
       </g>
       <g className="rq-phase-b">
-        <text x="450" y="154" className="rq-title">Phase 2: Reclaim restores the guarantee</text>
-        <text x="450" y="171" className="rq-note">only preemptible over-quota GPUs move; reclaim-low keeps quota while reclaim-high reaches quota</text>
+        <text x="450" y="178" className="rq-title">2. Reclaim when the other queue needs its quota</text>
+        <text x="450" y="199" className="rq-note">reclaim-low keeps 4 in-quota · reclaim-high receives 4 · total stays 8</text>
       </g>
 
-      {queueBox(
-        190,
-        195,
-        "reclaim-low",
-        "quota 4G · borrowed up to 8G",
-        "#c0842a",
-      )}
-      {queueBox(
-        500,
-        195,
-        "reclaim-high",
-        "quota 4G · below quota",
-        "#3a6ac0",
-      )}
+      {queueBox(90, "reclaim-low")}
+      {queueBox(510, "reclaim-high")}
 
       {Array.from({ length: 4 }, (_, i) => (
-        <g key={`low-quota-${i}`} transform={`translate(${208 + i * 52},272)`}>
-          {gpu(`low-quota-${i}`, "#e8a84a", "#c0842a")}
+        <g key={`protected-${i}`} transform={`translate(${110 + i * 65},313)`}>
+          {gpu(`protected-${i}`, true)}
+        </g>
+      ))}
+      {Array.from({ length: 4 }, (_, i) => (
+        <g key={`borrowed-${i}`} className={`rq-move-${i + 1}`}>
+          {gpu(`borrowed-${i}`)}
         </g>
       ))}
 
-      {["rq-move-1", "rq-move-2", "rq-move-3", "rq-move-4"].map((className, i) => (
-        <g key={className} className={className}>
-          {gpu(`moving-${i}`, "#e8706a", "#c0403a")}
-        </g>
-      ))}
+      <Arrow x1={410} y1={382} x2={490} y2={338} />
+      <text x="450" y="348" textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--color-kai-bright)">reclaim</text>
 
-      <line x1="430" y1="352" x2="498" y2="310" stroke="var(--color-kai)" strokeWidth="1.7" markerEnd="url(#arrow-pink)" />
-      <text x="466" y="332" textAnchor="middle" fontSize="10" fontWeight="800" fill="var(--color-kai)">reclaim</text>
-
-      <rect x="85" y="395" width="730" height="22" rx="6" fill="color-mix(in srgb, #e8706a 14%, transparent)" stroke="#c0403a" />
-      <text x="450" y="410" className="rq-note" fill="#c0403a">Protected quota GPUs stay in reclaim-low; only borrowed over-quota GPUs can move.</text>
+      <text x="450" y="464" className="rq-note">Green = protected quota · dashed blocks = preemptible borrowed capacity</text>
+      <text x="450" y="485" className="rq-note">Only borrowed capacity is recovered in this default-policy example. Animation resets to repeat.</text>
     </Frame>
   );
 }

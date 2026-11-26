@@ -79,10 +79,10 @@ Each action has a different purpose:
 - **Preempt:** evict eligible lower-priority, preemptible workloads within the same queue so higher-priority work can run.
 - **StaleGangEviction:** release resources held by gangs that no longer meet their minimum running requirements, allowing the group to be scheduled again.
 
-Read recent events for hints of scheduling decisions.
+Read recent logs for hints of scheduling decisions.
 
 ```bash
-kubectl get events -A --sort-by=.lastTimestamp
+kubectl logs -n runai deploy/runai-scheduler-default --tail=200
 ```
 
 ## Scheduling Queues

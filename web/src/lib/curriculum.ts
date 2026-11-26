@@ -38,7 +38,7 @@ export const CURRICULUM: Part[] = [
       },
       {
         slug: "installation",
-        title: "Run:ai Self-Hosted",
+        title: "Installation and Configuration",
         blurb:
           "Read installer configuration, install Run:ai, and inspect platform services.",
         minutes: 15,
@@ -74,8 +74,8 @@ export const CURRICULUM: Part[] = [
         slug: "workload-map",
         title: "Workload Map",
         blurb:
-          "Read workload structures, Karta definitions, and prepared example output.",
-        minutes: 8,
+          "Inspect the LWS Karta, register JobSet support, submit it through Run:ai, and trace its scheduling groups.",
+        minutes: 30,
         hasLab: true,
         optional: false,
       },
