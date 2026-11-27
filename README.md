@@ -112,7 +112,7 @@ The 127-minute core path is self-paced. Allow additional time for cold platform 
 ansible/       tagged host, cluster, simulation, and website phases
 config/        shared default pins and environment inputs
 scripts/       setup, configuration rendering, validation, teardown
-scripts/labs/  exercise helpers staged into the learner workspace
+scripts/labs/  simulator activation script staged into the learner workspace
 kwok/          three-node fleet, persistent lifecycle stages, simulator values
 manifests/     CUDA source used to verify real memory enforcement
 web/           Next.js + MDX course and node-pty WebSocket server
@@ -132,7 +132,7 @@ On the VM, verify platform installation and the lesson queries against the insta
 
 ## Reset and teardown
 
-In the learner workspace, `./labs/reset.sh` removes labeled exercise Deployments/Jobs, CUDA probe pods, and their ConfigMap. It preserves platform prerequisites. At course end remove lab projects, then the department, then the lab node pools through Run:ai; preserve the default pool.
+Follow the lessons to remove workloads and registered workload types. At course end remove lab projects, then the department, then the lab node pools through Run:ai; preserve the default pool.
 
 For the owner of a **disposable workshop VM**, the following removes the entire K3s cluster and workshop host service:
 
