@@ -1,0 +1,14 @@
+# Values are exported by scripts/setup.sh from config/defaults.env and .env.
+# Do not duplicate release defaults in Ansible.
+k3s_version: "{{ lookup('env', 'INSTALL_K3S_VERSION') }}"
+helm_version: "{{ lookup('env', 'HELM_VERSION') }}"
+kwok_version: "{{ lookup('env', 'KWOK_VERSION') }}"
+node_major: "{{ lookup('env', 'NODE_MAJOR') }}"
+lab_workspace: "{{ lookup('env', 'LAB_CWD') }}"
+lab_kubeconfig: "{{ lookup('env', 'LAB_KUBECONFIG') }}"
+workshop_port: "{{ lookup('env', 'WORKSHOP_PORT') }}"
+workshop_url: "{{ lookup('env', 'WORKSHOP_URL') }}"
+runai_domain: "{{ lookup('env', 'RUNAI_DOMAIN') }}"
+runai_url: "{{ lookup('env', 'RUNAI_URL') }}"
+learner_home: "{{ lookup('env', 'HOME') }}"
+learner_user: ubuntu

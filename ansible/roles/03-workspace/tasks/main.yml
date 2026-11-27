@@ -1,0 +1,22 @@
+---
+- name: Ensure the learner workspace exists
+  ansible.builtin.file:
+    path: "{{ lab_workspace }}"
+    state: directory
+    mode: "0755"
+
+- name: Stage exercise assets while preserving learner edits
+  ansible.builtin.copy:
+    src: "{{ repo_root }}/{{ item.source }}/"
+    dest: "{{ lab_workspace }}/{{ item.dest }}/"
+    force: false
+    mode: preserve
+  loop:
+    - {source: scripts/labs, dest: labs}
+    - {source: kwok, dest: kwok}
+
+- name: Record the checkout used by staged helpers
+  ansible.builtin.copy:
+    content: "{{ repo_root }}\n"
+    dest: "{{ lab_workspace }}/.workshop-repo"
+    mode: "0644"

@@ -1,0 +1,35 @@
+---
+- name: Install workshop host packages
+  become: true
+  ansible.builtin.apt:
+    name: [curl, ca-certificates, git, jq, openssl, dnsutils, python3-yaml, build-essential, python3, gnupg]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Inspect Node.js major version
+  ansible.builtin.command:
+    argv: [node, -p, 'process.versions.node.split(".")[0]']
+  register: installed_node
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Configure and install the requested Node.js major
+  when: installed_node.rc != 0 or installed_node.stdout != node_major
+  become: true
+  block:
+    - name: Download NodeSource repository setup
+      ansible.builtin.get_url:
+        url: "https://deb.nodesource.com/setup_{{ node_major }}.x"
+        dest: /var/tmp/runai-nodesource.sh
+        mode: "0700"
+    - name: Configure the NodeSource repository
+      ansible.builtin.command:
+        argv: [bash, /var/tmp/runai-nodesource.sh]
+      changed_when: true
+    - name: Install Node.js
+      ansible.builtin.apt:
+        name: nodejs
+        state: latest
+        update_cache: true

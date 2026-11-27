@@ -1,15 +1,29 @@
 ---
 - name: Prepare a personal Runai workshop VM
-  hosts: all
+  hosts: local
   gather_facts: false
+  vars:
+    repo_root: "{{ playbook_dir | dirname }}"
+  environment:
+    KUBECONFIG: "{{ lab_kubeconfig }}"
+    DEBIAN_FRONTEND: noninteractive
+    NEEDRESTART_MODE: a
+  pre_tasks:
+    - name: Require the shared configuration loaded by setup
+      ansible.builtin.assert:
+        that:
+          - lab_workspace | length > 0
+          - lab_kubeconfig | length > 0
+          - k3s_version | length > 0
+          - helm_version | length > 0
+          - node_major | length > 0
+        fail_msg: Run scripts/setup.sh so the shared defaults and overrides are loaded.
+      tags: [always]
   roles:
-    - {role: host, tags: [host]}
-    - {role: workshop, tags: [workshop]}
-    - {role: cluster, tags: [cluster]}
-    - {role: simulation, tags: [simulation]}
-  post_tasks:
-    - name: Compile the pinned offline Workload Map example
-      ansible.builtin.command:
-        argv: [bash, "{{ repo_root }}/scripts/prepare-workload-map.sh"]
-      changed_when: false
-      tags: [workload-map]
+    - {role: 00-host, tags: [host]}
+    - {role: 01-k3s, tags: [cluster, k3s]}
+    - {role: 02-tooling, tags: [tooling, helm]}
+    - {role: 03-workspace, tags: [workspace]}
+    - {role: 04-platform, tags: [platform, networking]}
+    - {role: 05-simulation, tags: [simulation, kwok]}
+    - {role: 06-workshop, tags: [workshop]}

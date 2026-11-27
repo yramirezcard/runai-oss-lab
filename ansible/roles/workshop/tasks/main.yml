@@ -1,5 +1,0 @@
----
-- name: Run workshop phase with shared defaults and overrides
-  ansible.builtin.command:
-    argv: [bash, "{{ repo_root }}/scripts/70-workshop.sh"]
-  changed_when: false

@@ -1,0 +1,193 @@
+---
+- name: Inspect existing K3s installation
+  ansible.builtin.command: k3s --version
+  register: existing_k3s
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Inspect cluster ownership marker
+  ansible.builtin.stat:
+    path: "{{ lab_workspace }}/.bootstrap-owner"
+  register: owner_marker
+
+- name: Read existing ownership marker
+  ansible.builtin.slurp:
+    src: "{{ lab_workspace }}/.bootstrap-owner"
+  register: owner_content
+  when: owner_marker.stat.exists
+
+- name: Refuse to adopt an unrelated cluster or upgrade an existing cluster
+  ansible.builtin.assert:
+    that:
+      - owner_marker.stat.exists
+      - (owner_content.content | default('') | b64decode | trim) == repo_root
+      - existing_k3s.stdout.split()[2] == k3s_version
+    fail_msg: Existing K3s must belong to this checkout and match the requested version. Inspect before changing it.
+  when: existing_k3s.rc == 0
+
+- name: Refuse to install over a K3s agent
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop: [/etc/systemd/system/k3s-agent.service, /etc/init.d/k3s-agent]
+  register: agent_files
+
+- name: Require a server host
+  ansible.builtin.assert:
+    that: not item.stat.exists
+    fail_msg: This host already has a K3s agent installation.
+  loop: "{{ agent_files.results }}"
+
+- name: Create the learner workspace
+  ansible.builtin.file:
+    path: "{{ lab_workspace }}"
+    state: directory
+    mode: "0755"
+
+- name: Configure and install a new workshop cluster
+  become: true
+  when: existing_k3s.rc != 0
+  block:
+    - name: Inspect pre-existing server configuration
+      ansible.builtin.stat:
+        path: /etc/rancher/k3s/config.yaml
+      register: server_config
+    - name: Read configuration left by a previous installation attempt
+      ansible.builtin.slurp:
+        src: /etc/rancher/k3s/config.yaml
+      register: previous_server_config
+      when: server_config.stat.exists
+    - name: Refuse to overwrite unreviewed server configuration
+      ansible.builtin.assert:
+        that:
+          - owner_marker.stat.exists
+          - (owner_content.content | default('') | b64decode | trim) == repo_root
+          - (previous_server_config.content | b64decode) == lookup('file', role_path + '/files/config.yaml', rstrip=false)
+        fail_msg: Existing K3s configuration requires review before installation.
+      when: server_config.stat.exists
+    - name: Record ownership before invoking the installer
+      become: false
+      ansible.builtin.copy:
+        content: "{{ repo_root }}\n"
+        dest: "{{ lab_workspace }}/.bootstrap-owner"
+        mode: "0600"
+    - name: Create K3s configuration directory
+      ansible.builtin.file:
+        path: /etc/rancher/k3s
+        state: directory
+        mode: "0755"
+    - name: Write initial K3s configuration
+      ansible.builtin.copy:
+        src: config.yaml
+        dest: /etc/rancher/k3s/config.yaml
+        mode: "0600"
+    - name: Download the official K3s installer
+      ansible.builtin.get_url:
+        url: https://get.k3s.io
+        dest: /var/tmp/runai-k3s-install.sh
+        mode: "0700"
+    - name: Install the pinned K3s server
+      ansible.builtin.command:
+        argv: [sh, /var/tmp/runai-k3s-install.sh, server, --write-kubeconfig-mode, '600']
+        creates: /usr/local/bin/k3s
+      environment:
+        INSTALL_K3S_VERSION: "{{ k3s_version }}"
+        INSTALL_K3S_EXEC: ''
+        K3S_URL: ''
+      changed_when: true
+
+- name: Verify the installed K3s version
+  ansible.builtin.command: k3s --version
+  register: actual_k3s
+  changed_when: false
+  failed_when: actual_k3s.rc != 0 or actual_k3s.stdout.split()[2] != k3s_version
+
+- name: Ensure K3s is enabled and started
+  become: true
+  ansible.builtin.systemd:
+    name: k3s
+    enabled: true
+    state: started
+
+- name: Wait for the Kubernetes API
+  become: true
+  ansible.builtin.command:
+    argv: [k3s, kubectl, --kubeconfig, /etc/rancher/k3s/k3s.yaml, --request-timeout=5s, get, --raw=/readyz]
+  register: api_ready
+  changed_when: false
+  retries: 60
+  delay: 2
+  until: api_ready.rc == 0
+
+- name: Configure private kubeconfig copies
+  ansible.builtin.include_tasks: kubeconfig.yml
+
+- name: Inspect real nodes
+  ansible.builtin.command:
+    argv: [kubectl, get, nodes, -l, '!type', -o, json]
+  register: real_nodes
+  changed_when: false
+  retries: 150
+  delay: 2
+  until: real_nodes.rc == 0 and (real_nodes.stdout | from_json)['items'] | length > 0
+
+- name: Require exactly one real node
+  ansible.builtin.assert:
+    that: (real_nodes.stdout | from_json)['items'] | length == 1
+    fail_msg: Expected exactly one real node; inspect this cluster before proceeding.
+
+- name: Label the real node for platform components and ServiceLB
+  ansible.builtin.command:
+    argv: [kubectl, label, node, '{{ item.metadata.name }}', 'workshop.runai.dev/compute=real', 'node-role.kubernetes.io/runai-system=true', 'svccontroller.k3s.cattle.io/enablelb=true', --overwrite]
+  loop: "{{ (real_nodes.stdout | from_json)['items'] }}"
+  when: >-
+    item.metadata.labels.get('workshop.runai.dev/compute') != 'real' or
+    item.metadata.labels.get('node-role.kubernetes.io/runai-system') != 'true' or
+    item.metadata.labels.get('svccontroller.k3s.cattle.io/enablelb') != 'true'
+  changed_when: true
+
+- name: Inspect the containerd NRI template
+  become: true
+  ansible.builtin.stat:
+    path: /var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.tmpl
+  register: nri_template
+
+- name: Verify an existing NRI template without overwriting it
+  become: true
+  ansible.builtin.command:
+    argv: [grep, -q, 'disable = false', /var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.tmpl]
+  changed_when: false
+  when: nri_template.stat.exists
+
+- name: Create the containerd template directory
+  become: true
+  ansible.builtin.file:
+    path: /var/lib/rancher/k3s/agent/etc/containerd
+    state: directory
+    mode: "0755"
+
+- name: Enable NRI on a cluster without a custom template
+  become: true
+  ansible.builtin.copy:
+    src: config-v3.toml.tmpl
+    dest: /var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.tmpl
+    force: false
+    mode: "0644"
+  notify: Restart workshop K3s
+
+- name: Apply NRI before waiting for readiness
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait for the API after containerd configuration
+  ansible.builtin.command:
+    argv: [kubectl, --request-timeout=5s, get, --raw=/readyz]
+  register: nri_ready
+  changed_when: false
+  retries: 60
+  delay: 2
+  until: nri_ready.rc == 0
+
+- name: Wait for the real node
+  ansible.builtin.command:
+    argv: [kubectl, wait, --for=condition=Ready, nodes, -l, 'workshop.runai.dev/compute=real', --timeout=180s]
+  changed_when: false

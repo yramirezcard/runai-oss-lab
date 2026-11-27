@@ -1,0 +1,6 @@
+---
+- name: Restart workshop K3s
+  become: true
+  ansible.builtin.systemd:
+    name: k3s
+    state: restarted

@@ -1,0 +1,35 @@
+---
+- name: Apply pinned KWOK controllers and lifecycle assets
+  ansible.builtin.command:
+    argv: [kubectl, apply, -f, '{{ item }}']
+  loop:
+    - "https://github.com/kubernetes-sigs/kwok/releases/download/{{ kwok_version }}/kwok.yaml"
+    - "{{ repo_root }}/kwok/stages.yaml"
+  register: kwok_apply
+  changed_when: "'created' in kwok_apply.stdout or 'configured' in kwok_apply.stdout"
+
+- name: Keep the KWOK controller on real hardware
+  ansible.builtin.command:
+    argv: [kubectl, patch, deployment, kwok-controller, -n, kube-system, --type=merge, -p, '{"spec":{"template":{"spec":{"nodeSelector":{"workshop.runai.dev/compute":"real"}}}}}']
+  register: kwok_patch
+  changed_when: "'no change' not in kwok_patch.stdout"
+
+- name: Wait for KWOK rollout
+  ansible.builtin.command:
+    argv: [kubectl, rollout, status, deployment/kwok-controller, -n, kube-system, --timeout=180s]
+  changed_when: false
+
+- name: Apply the simulated fleet
+  ansible.builtin.command:
+    argv: [kubectl, apply, -f, '{{ repo_root }}/kwok/nodes.yaml']
+  register: fleet_apply
+  changed_when: "'created' in fleet_apply.stdout or 'configured' in fleet_apply.stdout"
+
+- name: Wait for simulated nodes
+  ansible.builtin.command:
+    argv: [kubectl, wait, --for=condition=Ready, nodes, -l, type=kwok, --timeout=180s]
+  changed_when: false
+
+- name: Explain the deferred GPU activation
+  ansible.builtin.debug:
+    msg: After Runai installs the real GPU Operator, run ./labs/activate-simulation.sh from the learner workspace.

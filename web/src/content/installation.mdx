@@ -25,10 +25,10 @@ The [guided installation documentation](https://docs.nvidia.com/run-ai/self-host
 
 ## Inspect the prepared Config.yaml
 
-Read the complete configuration supplied for this VM.
+Read the repository configuration directly, using the checkout path recorded in the prepared workspace’s `.workshop-repo` file.
 
 ```bash
-cat config.yaml
+cat "$(cat .workshop-repo)/config.yaml"
 ```
 
 Read the installer's help without launching an installation.
@@ -251,7 +251,7 @@ The required affinity selects nodes labeled `workshop.runai.dev/compute: real`, 
 Before applying any changes, check your configuration against the target cluster
 
 ```bash
-./runai-installer-linux-amd64  install --config config.yaml --preflight-only
+./runai-installer-linux-amd64  install --config "$(cat .workshop-repo)/config.yaml" --preflight-only
 ```
 
 <Callout type="note" title="Same-cluster deployment">
@@ -259,7 +259,7 @@ As preparation for this Lab environment. Run:ai was already installed using a sa
 </Callout>
 
 ```
-./runai-installer-linux-amd64  install --config config.yaml
+./runai-installer-linux-amd64  install --config "$(cat .workshop-repo)/config.yaml"
 ```
 
 ```yaml

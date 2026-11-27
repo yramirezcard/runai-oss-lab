@@ -2,7 +2,7 @@
 
 A Brev workshop for Kubernetes-familiar learners: inspect the integrated Run:ai platform, explore organizational entitlements and KAI scheduling, read Workload Map definitions, and examine GPU fractioning configuration around one real H100 and nine simulated GPUs.
 
-The lessons combine **read-only inspection** with platform installation, JobSet registration and submission in the Workload Map lesson, and a UI tutorial that creates, inspects, and cleans up a fractional JobSet. Each command block contains one explained command. Learners install Run:ai in the installation lesson; simulator activation remains a separate VM preparation operation after the real GPU Operator is installed. Empty lists are expected where no departments, projects, or user workloads have been configured. The lifecycle and workload helpers remain available for VM preparation and additional exercises.
+The lessons combine **read-only inspection** with platform installation, JobSet registration and submission in the Workload Map lesson, and a UI tutorial that creates, inspects, and cleans up a fractional JobSet. Each command block contains one explained command. Learners install Run:ai in the installation lesson; simulator activation remains a separate VM preparation operation after the real GPU Operator is installed. Empty lists are expected where no departments, projects, or user workloads have been configured.
 
 The self-paced interactive website contains explanations, exercises, copy/run buttons, an embedded Bash terminal, lesson navigation, and browser-local completion checkboxes. It starts before Run:ai is installed.
 
@@ -40,7 +40,7 @@ One personal **Ubuntu 22.04 or 24.04 amd64 VM with one NVIDIA H100** hosts every
 | Host driver | Working, preinstalled **r615 or later**, required for CUDA-native memory fractioning |
 | NVIDIA Container Toolkit | Working, preinstalled **1.20.1 or later**; must support the chosen driver/GPU |
 | Host capabilities | systemd, passwordless sudo for `ubuntu`, cgroup v2, privileged containers, host paths, and containerd NRI |
-| Network | Outbound HTTPS to GitHub, GHCR, NGC/NVCR, K3s, Helm, NodeSource, npm, and Go distribution/module endpoints |
+| Network | Outbound HTTPS to GitHub, GHCR, NGC/NVCR, K3s, Helm, NodeSource, and npm |
 | Browser access | Authenticated personal-VM access for port 3000 including WebSockets; reachable Run:ai HTTPS hostname on 443 |
 
 Sizing rationale: the pinned upstream requirements list **10 CPU cores / 12 GB RAM / 110 GB disk** for the control plane and **10 cores / 20 GB RAM / 50 GB disk** for cluster system services. Those requirements are additive when co-located. The recommended VM adds room for Kubernetes, the website build, monitoring, cached CUDA images, and real workloads. See the [pinned infrastructure requirements](https://github.com/dsx-ai-factory/run-ai/blob/3.0.26/docs/installation-and-configuration/system-requirements/infrastructure-requirements.md). Actual combined deployment behavior remains a VM validation item.
@@ -49,7 +49,7 @@ Three KWOK nodes each advertise **3 simulated GPUs**, for **9 simulated GPUs tot
 
 ## Prepare a Brev launchable
 
-See [exact launch settings](brev/launchable.md) and the [compatibility assessment](docs/compatibility.md) before provisioning.
+See [exact launch settings](brev/launchable.md) and the VM requirements above before provisioning.
 
 1. Select the VM profile above and prepare a compatible host driver/toolkit. Bootstrap checks them and does not replace the running GPU driver.
 2. Clone this repository into the learner's account. Copy `.env.example` to `.env` and set the actual workshop URL and Run:ai hostname/URL. The default Run:ai name is `runai.brev.cloud` for lab DNS; it is **not** a claim that you control public DNS for that name.
@@ -60,12 +60,12 @@ See [exact launch settings](brev/launchable.md) and the [compatibility assessmen
 ./scripts/brev-setup.sh
 ```
 
-Bootstrap prepares host tools, starts the website, creates K3s, stages a private learner workspace, prepares the Gateway/TLS/DNS, creates KWOK nodes, stages the installer, and compiles the pinned Workload Map example. Output streams to the launch log and `~/setup.log`; required failures propagate. The simulator's GPU activation occurs **after** the real GPU Operator is installed, to avoid CRD/runtime ownership conflicts.
+Bootstrap prepares host tools and K3s, installs Helm, stages a private learner workspace, prepares Gateway/TLS/DNS, creates KWOK nodes, stages the installer, and starts the website. Output streams to the launch log and `~/setup.log`; required failures propagate. The simulator's GPU activation occurs **after** the real GPU Operator is installed, to avoid CRD/runtime ownership conflicts.
 
-The installation lesson runs this exact command from the prepared workspace:
+From the prepared workspace, read the checkout path recorded in `.workshop-repo` to use the repository configuration directly:
 
 ```bash
-./runai-installer-linux-amd64 install --config config.yaml --step-timeout 15m0s
+./runai-installer-linux-amd64 install --config "$(cat .workshop-repo)/config.yaml" --step-timeout 15m0s
 ```
 
 After the real GPU Operator is ready, the owner can activate the protected simulator integration from that same workspace:
@@ -76,9 +76,9 @@ After the real GPU Operator is ready, the owner can activate the protected simul
 
 The platform installation command has a **Run in shell** action in the lesson. Simulator activation remains outside the runnable lesson blocks; all other lesson commands retrieve information.
 
-The workspace `config.yaml` derives from the existing [repository configuration](config.yaml). Its release and domain are rendered from shared defaults; it gains required real-node affinity. The profile uses the Community distribution, a preinstalled driver/toolkit, GPU Operator 26.7.1, CDI support, and the GPU Operator's CDI NRI plugin disabled. Containerd NRI is enabled separately for GPU fractioning. The integrated chart owns KAI/KRM/fractioning; bootstrap does not install competing standalone controllers.
+The installer reads the [repository configuration](config.yaml) directly, including its fixed domain, versions, real-node affinity, and K3s CRI socket path. Setup does not generate or copy this file. Keep its domain and versions aligned with the networking and installer settings in `config/defaults.env` or `.env`. The profile uses the Community distribution, a preinstalled driver/toolkit, GPU Operator 26.7.1, CDI support, and the GPU Operator's CDI NRI plugin disabled. Containerd NRI is enabled separately for GPU fractioning. The integrated chart owns KAI/KRM/fractioning; bootstrap does not install competing standalone controllers.
 
-Setup reruns preserve `config.yaml`, certificates, lesson assets, and Workload Map source in `~/runai-oss-labs`. They rebuild the website and check the existing cluster rather than reinstalling it. Changing configuration defaults does not silently migrate an existing learner configuration. Review changes and reset selected files deliberately.
+Setup reruns preserve certificates and lesson assets in `~/runai-oss-labs`. They rebuild the website and check the existing cluster rather than reinstalling it. Changing environment defaults does not modify the repository installer configuration. Review changes and reset selected files deliberately.
 
 ## URLs, DNS, and TLS
 
@@ -106,41 +106,76 @@ The 127-minute core path is self-paced. Allow additional time for cold platform 
 
 ## Configuration and repository layout
 
-[config/defaults.env](config/defaults.env) is the workshop's authoritative default set; exported environment variables and private `.env` values override it. [.env.example](.env.example) documents access settings and common overrides. Legacy standalone network scripts accept explicit flags; the launcher passes the shared version pins.
+[config/defaults.env](config/defaults.env) is the workshop's authoritative default set; exported environment variables and private `.env` values override it. [.env.example](.env.example) documents access settings and common overrides. Launch environment values take precedence over `.env`, which takes precedence over defaults. The networking helpers accept explicit flags; Ansible supplies the shared version pins.
 
 ```text
-ansible/       tagged host, cluster, simulation, and website phases
+ansible/       local inventory and ordered provisioning roles
 config/        shared default pins and environment inputs
-scripts/       setup, configuration rendering, validation, teardown
+scripts/       Brev launcher, preflight, and focused networking/asset helpers
 scripts/labs/  simulator activation script staged into the learner workspace
 kwok/          three-node fleet, persistent lifecycle stages, simulator values
-manifests/     CUDA source used to verify real memory enforcement
 web/           Next.js + MDX course and node-pty WebSocket server
 brev/          exact launch requirements and access configuration
-docs/          compatibility, setup guide, validation evidence
+tests/         bootstrap configuration, launcher, and workspace checks
 ```
+
+## Setup structure and reruns
+
+`scripts/brev-setup.sh` locates the checkout from its own path and streams `scripts/setup.sh` output to Brev and `~/setup.log`. Setup loads shared configuration, runs `scripts/00-preflight.sh`, installs Ansible, and runs the local inventory. Required failures propagate to Brev.
+
+| Role | Tag | Responsibility |
+| --- | --- | --- |
+| `00-host` | `host` | Host packages and Node.js |
+| `01-k3s` | `cluster`, `k3s` | Pinned server, ownership/version checks, private kubeconfig, real-node labels, containerd NRI |
+| `02-tooling` | `tooling`, `helm` | Pinned, checksum-verified Helm; kubectl is provided by K3s |
+| `03-workspace` | `workspace` | Exercise assets and checkout location; preserve learner edits |
+| `04-platform` | `platform`, `networking` | Gateway/TLS/DNS helpers, host listener check, installer staging |
+| `05-simulation` | `simulation`, `kwok` | KWOK controller, lifecycle stages, and three simulated nodes |
+| `06-workshop` | `workshop` | Website build, environment file, systemd service, HTTP readiness |
+
+Run full setup once before selecting individual roles. Tags select roles; they do not automatically run prerequisites. Setup accepts Ansible options, for example:
+
+```bash
+./scripts/brev-setup.sh --tags simulation
+```
+
+```bash
+./scripts/brev-setup.sh --tags workshop
+```
+
+Roles manage host packages, K3s installation/configuration, kubeconfig files, Helm, staged assets, and service definitions directly. Focused shell/Python helpers retain the specialized networking and installer logic. No separate shell K3s installer remains. Networking preparation and website builds deliberately rerun and report changes. Other tasks inspect state or preserve existing files. Check mode cannot fully predict the remaining command-based operations.
 
 ## Validation
 
-See [validation results](docs/validation.md). Local checks do not establish GPU VM readiness. To repeat repository checks, install Python PyYAML and ansible-core, then run:
+Check content links and run the bootstrap regression tests locally:
 
 ```bash
-./scripts/validate-repo.sh
+python3 scripts/check-content.py
 ```
-
-On the VM, verify platform installation and the lesson queries against the installed API surface, and record image/chart versions with `helm list -A` and deployment specifications. Full launch qualification also requires owner-run provisioning, simulator capacity checks, real CUDA enforcement probes, setup reruns, service restart, and external browser/WebSocket checks; those lifecycle checks are separate from the lesson path.
-
-## Reset and teardown
-
-Follow the lessons to remove workloads and registered workload types. At course end remove lab projects, then the department, then the lab node pools through Run:ai; preserve the default pool.
-
-For the owner of a **disposable workshop VM**, the following removes the entire K3s cluster and workshop host service:
 
 ```bash
-./scripts/teardown.sh --destroy-workshop-vm-cluster
+python3 -m unittest discover -s tests -v
 ```
 
-It preserves learner files, the private CA, host packages, tool caches, and the host driver/toolkit. Remove private workspace files separately when no longer needed, and remove the lab hostname from `/etc/hosts` and any client CA trust you added. Destroying the disposable VM is also a complete host cleanup. No live launchable has been published by this repository change.
+The workspace integration test also runs when `ansible-playbook` and PyYAML are installed. It stages files into a temporary directory and verifies that a second run preserves learner edits. It does not provision the host. For an Ansible syntax check with shared configuration loaded:
+
+```bash
+bash -c 'source scripts/lib/workshop.sh; ansible-playbook -i ansible/inventory/hosts.ini ansible/site.yml --syntax-check'
+```
+
+```bash
+cd web
+```
+
+```bash
+npm run build
+```
+
+Local checks do not establish GPU VM readiness. On the intended VM, validate clean setup and a rerun, platform installation, simulator capacity, real CUDA enforcement, service restart, private kubeconfig access, and external browser/WebSocket access. The Run:ai installation remains a learner activity; fake GPU activation follows the real GPU Operator installation.
+
+## Reset and cleanup
+
+Follow the lessons to remove workloads and registered workload types. At course end remove lab projects, then the department, then the lab node pools through Run:ai; preserve the default pool. Destroy the disposable Brev VM when the environment is no longer needed. This repository does not provide a teardown script. Workspace credentials and private CA material must be treated as private until the VM is destroyed; remove any client DNS entries and CA trust separately.
 
 ## Official projects
 
@@ -152,4 +187,4 @@ It preserves learner files, the private CA, host packages, tool caches, and the 
 - [Workload Map](https://github.com/dsx-ai-factory/workload-map/tree/main)
 - [GPU Fractioning Operator](https://github.com/kai-scheduler/gpu-fractioning#gpu-fractioning-operator)
 
-The original `kai-scheduler-101` workshop was used as a read-only design/code reference. Its UI patterns were adapted; its source repository was not modified. Upstream-derived KWOK stages retain their source/license attribution. See [third-party notices](docs/third-party-notices.md).
+The original `kai-scheduler-101` workshop was used as a read-only design/code reference. Its UI patterns were adapted; its source repository was not modified. Upstream-derived KWOK stages retain their source/license attribution.

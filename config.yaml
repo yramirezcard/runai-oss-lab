@@ -11,8 +11,17 @@ controlPlane:
     keyPath: cp-key.pem
     caChainPath: ca.crt
     generateSelfSigned: true
-  version: "3.0.26" # Workshop pin; override through config/defaults.env
+  version: "3.0.26" # Workshop pin
   customHelmValues:
+    # Keep platform components off simulated KWOK nodes.
+    global.affinity: &realNodeAffinity
+      nodeAffinity:
+        requiredDuringSchedulingIgnoredDuringExecution:
+          nodeSelectorTerms:
+            - matchExpressions:
+                - key: workshop.runai.dev/compute
+                  operator: In
+                  values: [real]
     supportEntitled: false # Support-Entitled Release only
     telemetryService.enabled: false # Support-Entitled Release only
     #telemetryService.telemetryAuth.token: <SERVICE_API_KEY> # Optional
@@ -29,8 +38,11 @@ cluster:
     generateSelfSigned: true
   inference:
     wildcardDomain: "*.runai.brev.cloud" # Required when features.knative.mode is install
-  version: "3.0.26" # Workshop pin; override through config/defaults.env
-  #customHelmValues:
+  version: "3.0.26" # Workshop pin
+  customHelmValues:
+    global.affinity: *realNodeAffinity
+    # K3s CRI socket used by fractiond for retroactive enforcement.
+    kai-resource-management.kai-scheduler.gpu-fractioning.fractioningAgent.criSocketPath: /run/k3s/containerd/containerd.sock
 
 externalConnection:
   type: gatewayApi

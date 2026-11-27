@@ -1,0 +1,17 @@
+[Unit]
+Description=Runai workshop UI and interactive shell
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ learner_user }}
+WorkingDirectory={{ repo_root }}/web
+EnvironmentFile=/etc/runai-workshop.env
+ExecStart={{ node_binary.stdout }} server.mjs
+Restart=on-failure
+RestartSec=3
+KillMode=control-group
+
+[Install]
+WantedBy=multi-user.target

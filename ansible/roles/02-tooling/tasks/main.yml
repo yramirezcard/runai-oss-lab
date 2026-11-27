@@ -1,0 +1,44 @@
+---
+- name: Inspect Helm version
+  ansible.builtin.command:
+    argv: [helm, version, --template, '{{ "{{.Version}}" }}']
+  register: installed_helm
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install the pinned Helm release
+  when: installed_helm.rc != 0 or installed_helm.stdout.split('+')[0] != helm_version
+  block:
+    - name: Allocate a private Helm download directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: runai-helm-
+      register: helm_temp
+    - name: Download and install verified Helm
+      block:
+        - name: Download the Helm release with its published checksum
+          ansible.builtin.get_url:
+            url: "https://get.helm.sh/helm-{{ helm_version }}-linux-amd64.tar.gz"
+            dest: "{{ helm_temp.path }}/helm.tar.gz"
+            checksum: "sha256:https://get.helm.sh/helm-{{ helm_version }}-linux-amd64.tar.gz.sha256sum"
+            mode: "0600"
+        - name: Extract Helm
+          ansible.builtin.unarchive:
+            src: "{{ helm_temp.path }}/helm.tar.gz"
+            dest: "{{ helm_temp.path }}"
+            remote_src: true
+        - name: Publish Helm
+          become: true
+          ansible.builtin.copy:
+            src: "{{ helm_temp.path }}/linux-amd64/helm"
+            dest: /usr/local/bin/helm
+            remote_src: true
+            owner: root
+            group: root
+            mode: "0755"
+      always:
+        - name: Remove the temporary Helm download
+          ansible.builtin.file:
+            path: "{{ helm_temp.path }}"
+            state: absent
