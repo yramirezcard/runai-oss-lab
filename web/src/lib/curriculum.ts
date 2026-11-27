@@ -93,25 +93,16 @@ export const CURRICULUM: Part[] = [
   {
     id: "apply",
     title: "03 \u00b7 Put it together",
-    subtitle: "Capstone and optional investigations",
+    subtitle: "The modules in the Run:ai platform",
     lessons: [
       {
-        slug: "capstone",
-        title: "Trace a workload end to end",
+        slug: "platform",
+        title: "The AI workload and GPU orchestration platform",
         blurb:
-          "Trace existing organizational policy, workload structure, and placement evidence.",
-        minutes: 5,
+          "Explore how Run:ai combines the modules with identity, policies, workload workflows, and reporting through its UI and CLI.",
+        minutes: 30,
         hasLab: true,
         optional: false,
-      },
-      {
-        slug: "advanced",
-        title: "Extend and troubleshoot",
-        blurb:
-          "Investigate existing fairness policies, group constraints, and monitoring configuration.",
-        minutes: 60,
-        hasLab: true,
-        optional: true,
       },
     ],
   },

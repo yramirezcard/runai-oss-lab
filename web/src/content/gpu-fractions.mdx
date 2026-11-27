@@ -1,93 +1,72 @@
-## GPU Fractioning Operator introduction
+<Callout type="warning" title="Real GPU required for the hands-on">
+Use the lab's physical GPU node for this section. KWOK nodes cannot run CUDA, enforce GPU memory limits, or produce real GPU usage measurements. Run `nvidia-smi` in the lab terminal to check the physical device before continuing.
+</Callout>
 
-**GPU Fractioning Operator** is the open-source node-level component for sharing a physical GPU with enforced per-container memory boundaries. KAI Scheduler assigns the device and fraction; the fractioning stack applies the memory limit and reports per-pod GPU telemetry.
+A terminal session, a model kept warm for fast responses, and a small inference service may each use only part of a GPU's memory, however giving each workload a whole GPU leaves memory idle.
 
-The operator reconciles **GpuFractioningConfig**. **fractiond** integrates with the container runtime through NRI, **mpsd** supervises NVIDIA MPS with memory accounting, and **metricsd** exports GPU memory and utilization measurements. Memory limits and compute-sharing policy are related but distinct. See the [upstream architecture](https://github.com/kai-scheduler/gpu-fractioning#gpu-fractioning-operator).
+<GpuFractioningMemoryExample />
 
-This chapter inspects the installed configuration and existing workloads. It does not create CUDA probes or claim that a readiness condition proves runtime enforcement.
+Sharing a GPU lets other workloads use that spare capacity. But placing containers together is not enough: one container could allocate memory that another needs.
 
-## Inspect the physical device
+**KAI Scheduler** chooses the GPU and allocation. **GPU Fractioning Operator** applies a separate memory cap to each fractional container. A workload still needs a limit large enough for its expected peak demand.
 
-Read the host GPU model, driver version, device memory, and current processes.
+<GpuFractioningArchitecture />
+
+## Memory limits and compute sharing
+
+A **memory limit** sets how much GPU memory a container may allocate. A **compute-sharing mode** controls how workloads use the GPU's execution resources. Both modes below keep per-container memory boundaries; a memory cap does not reserve a fixed percentage of compute throughput.
+
+<GpuComputeSharingModes />
+
+The examples use a container named **app**, with an **8 GiB request** and a **16 GiB memory cap** in both modes. The compute-mode annotation changes how compute is shared; it does not change that memory cap. Compare these reference snippets with the annotations on research's existing Pods. **sm-sharing** requires a supporting release with SM sharing enabled.
+
+## Check the real device and installed API
+
+Read the physical GPU model, driver, memory, and active processes.
 
 ```bash
 nvidia-smi
 ```
 
-The real H100 appears here. KWOK's simulated GPUs do not represent devices visible to the NVIDIA driver.
-
-## Discover the configuration API
-
-List the fractioning resources served by this cluster.
+Discover the installed API definitions.
 
 ```bash
 kubectl api-resources --api-group=gpu-fractioning.kai.scheduler
 ```
 
-Where the API is available, read the operator configuration and its conditions.
-
+The CRD **GpuFractioningConfig** supplies the settings for the Cluster, explore its specification.
 ```bash
-kubectl get gpufractioningconfigs.gpu-fractioning.kai.scheduler -o yaml
+kubectl explain gpufractioningconfigs.spec --api-version=gpu-fractioning.kai.scheduler/v1alpha1
 ```
 
-Look for the node selector, runtime class, fractioning-agent settings, metrics settings, and Ready-related conditions. An absent resource type means this release does not expose that upstream API; an empty list means the type exists without a configuration object.
 
-## Inspect the GPU stack
+## Find the daemons on the GPU node
 
-Read the NVIDIA GPU Operator's configured driver, toolkit, device-plugin, and CDI settings.
-
-```bash
-kubectl get clusterpolicies.nvidia.com -o yaml
-```
-
-List available runtime classes.
+Discover the controller, fractiond, and mpsd
 
 ```bash
-kubectl get runtimeclasses.node.k8s.io
+kubectl get deployments.apps,daemonsets.apps -A -o wide
 ```
 
-The configured runtime and containerd NRI integration must agree with the fractioning stack. The lab's candidate profile uses a preinstalled driver and toolkit. Inspect the installed versions and conditions instead of inferring support from a running controller alone.
-
-## Inspect node-level components
-
-List DaemonSets and compare desired, current, and ready counts.
+## Describe a workload that uses fractions
 
 ```bash
-kubectl get daemonsets -A -o wide
+kubectl get pods -n "$(kubectl get projects.kai.resources research -o jsonpath='{.status.namespace}')" -o wide
 ```
-
-Find fractioning-related Pods and check which nodes host them.
 
 ```bash
-kubectl get pods -A -o wide | grep -Ei 'NAMESPACE|fraction|mps'
+kubectl get pods -n "$(kubectl get projects.kai.resources research -o jsonpath='{.status.namespace}')" -o custom-columns='POD:.metadata.name,CONTAINERS:.spec.containers[*].name,ANNOTATIONS:.metadata.annotations'
 ```
 
-Read the real node's conditions, labels, and resource details.
+Look for per-container GPU-memory annotations.
 
-```bash
-kubectl describe nodes -l workshop.runai.dev/compute=real
+```yaml
+    nvidia.com/container.app.gpu-memory.request: 8Gi
+    # limit is optional; omit it and it defaults to the request
+    nvidia.com/container.app.gpu-memory.limit: 16Gi
 ```
 
-In the upstream stack, the **gpu-fractioning.nvidia.com/Ready** node condition complements the configuration object's readiness. Simulated nodes cannot establish fractioning support.
+Here, **app** must match the container name. The request declares its memory share; the limit is the enforced cap. The scheduler records the assigned device in **nvidia.com/container.app.gpus.devices**.
 
-## Inspect existing workload requests
 
-Read existing Pod annotations to find declared per-container GPU-memory requests, limits, and assigned devices.
-
-```bash
-kubectl get pods -A -o custom-columns='NAMESPACE:.metadata.namespace,NAME:.metadata.name,NODE:.spec.nodeName,ANNOTATIONS:.metadata.annotations'
-```
-
-The upstream annotation pattern is **nvidia.com/container.CONTAINER.gpu-memory.request** and **nvidia.com/container.CONTAINER.gpu-memory.limit**, where CONTAINER is the actual container name. Scheduling intent in an annotation is different from runtime enforcement.
-
-<Callout type="note" title="What these observations establish">
-Configuration, placement, and readiness show how the stack is configured and whether its controllers report healthy. Proving a hard memory boundary requires real CUDA allocation evidence on the H100. This read-only walkthrough does not create that evidence, and synthetic Running status cannot replace it.
-</Callout>
-
-The metrics sidecar exposes per-pod GPU memory and utilization data, including normalized utilization for fractional allocations. Inspect configured monitoring targets when they are present.
-
-```bash
-kubectl get podmonitors.monitoring.coreos.com -A
-```
-
-[GPU Fractioning Operator](https://github.com/kai-scheduler/gpu-fractioning#gpu-fractioning-operator) · [Configuration and telemetry](https://github.com/kai-scheduler/gpu-fractioning/blob/main/README.md)
+If two research containers show the same assigned GPU UUID, compare their limits: they share that device while retaining separate memory caps. Annotations show the allocation passed to the node. Since fractiond injects settings through NRI at container creation, the injected runtime environment is not necessarily visible in `spec.containers[].env`.

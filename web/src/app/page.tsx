@@ -5,7 +5,6 @@ import { ArrowRight, Clock, Cpu, FlaskConical, Layers, TerminalSquare } from "lu
 export default function Home() {
   const labCount = ALL_LESSONS.filter((l) => l.hasLab).length;
   const coreMin = ALL_LESSONS.filter((l) => !l.optional).reduce((s, l) => s + l.minutes, 0);
-  const totalMin = ALL_LESSONS.reduce((s, l) => s + l.minutes, 0);
 
   return (
     <main className="mx-auto max-w-6xl px-6 py-10">
@@ -19,8 +18,8 @@ export default function Home() {
         </h1>
         <p className="mt-5 max-w-3xl text-lg text-[var(--color-fg-dim)]">
           Explore the platform, team entitlements, workload structure, and GPU sharing.
-          Read existing configuration and cluster objects. A {coreMin}-minute core path,
-          with optional investigations, in one interactive workspace.
+          Read existing configuration and cluster objects in one interactive workspace.
+          Follow the {coreMin}-minute course path.
         </p>
         <div className="mt-7 flex flex-wrap items-center gap-3">
           <Link href={`/learn/${FIRST_SLUG}`} className="group inline-flex items-center gap-2 rounded-lg bg-[var(--color-kai)] px-5 py-3 font-semibold text-[#111111] shadow-[0_6px_20px_color-mix(in_srgb,var(--color-kai)_35%,transparent)] transition hover:bg-[var(--color-kai-bright)]">
@@ -29,7 +28,7 @@ export default function Home() {
           <div className="flex items-center gap-4 text-xs text-[var(--color-fg-mut)]">
             <span className="inline-flex items-center gap-1.5"><Layers size={14} /> {CURRICULUM.length} parts</span>
             <span className="inline-flex items-center gap-1.5"><FlaskConical size={14} /> {labCount} hands-on chapters</span>
-            <span className="inline-flex items-center gap-1.5"><Clock size={14} /> {coreMin} min core · {totalMin} min extended</span>
+            <span className="inline-flex items-center gap-1.5"><Clock size={14} /> {coreMin} min</span>
           </div>
         </div>
       </section>

@@ -1,3 +1,5 @@
+import { RunaiModuleConnections, RunaiPlatformCapabilities } from "@/components/RunaiPlatformOverview";
+import { GpuComputeSharingModes } from "@/components/GpuComputeSharingModes";
 import type { MDXComponents } from "mdx/types";
 import { Callout } from "@/components/Callout";
 import { CodeBlock } from "@/components/CodeBlock";
@@ -10,6 +12,7 @@ import { LabArchitecture } from "@/components/LabArchitecture";
 import { PlatformComponents } from "@/components/PlatformComponents";
 import { ConfigurationColumns } from "@/components/ConfigurationColumns";
 import { KrmObjectModel, KrmQuotaExample, KrmPlacementExample } from "@/components/KrmExamples";
+import { GpuFractioningMemoryExample } from "@/components/GpuFractioningMemoryExample";
 import { GpuFractioningArchitecture } from "@/components/GpuFractioningArchitecture";
 import { KrmPlacementAssignment } from "@/components/KrmPlacementAssignment";
 import { KrmPolicyToPlacement } from "@/components/KrmPolicyToPlacement";
@@ -20,6 +23,8 @@ import { CommandTerminal } from "@/components/CommandTerminal";
 import { KaiArchitecture, QueueBasicDiagram, GangSchedulingAnimation, QueueHierarchy, ReclaimAnimation, PriorityClassDiagram, PreemptionAnimation, SchedulingCycle } from "@/components/diagrams/KaiVisuals";
 import { KaiOverview } from "@/components/KaiOverview";
 const components: MDXComponents = {
+  RunaiModuleConnections,
+  RunaiPlatformCapabilities,
   KaiOverview,
   KaiArchitecture,
   QueueBasicDiagram,
@@ -43,6 +48,8 @@ const components: MDXComponents = {
   WorkloadMapContract,
   WorkloadMapTree,
   GpuFractioningArchitecture,
+  GpuComputeSharingModes,
+  GpuFractioningMemoryExample,
   KrmObjectModel,
   KrmPlacementAssignment,
   KrmPolicyToPlacement,
