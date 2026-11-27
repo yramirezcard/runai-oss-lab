@@ -196,62 +196,6 @@ export function KaiArchitecture() {
   );
 }
 
-export function QueueHierarchy() {
-  return (
-    <Frame title="Three-Layer Queue Hierarchy — Quota and Limits at Every Level" h={420}>
-      {/* Layer 1: org root */}
-      <Box x={310} y={50} w={280} h={72} label="ai-org" sub="Q: 16 GPUs· L: 24 GPUs" />
-
-      {/* Layer 2: departments */}
-      {/* foundation-models: has children → teal (intermediate) */}
-      <Box x={75} y={166} w={250} h={72} label="foundation-models" sub="Q: 12 GPUs· L: 20 GPUs· P: 90" tone="teal" />
-      {/* applied-ai: no children → gold (leaf) */}
-      <Box x={575} y={166} w={250} h={72} label="applied-ai" sub="Q: 4 GPUs· L: 12 GPUs· P: 70  " tone="gold" />
-
-      {/* Layer 3: leaf teams */}
-      <Box x={30} y={290} w={210} h={72} label="fm-training" sub="Q: 8 GPUs· L: 16 GPUs· P: 80" tone="gold" />
-      <Box x={265} y={290} w={210} h={72} label="fm-evaluation" sub="Q: 4 GPUs· L: 8 GPUs· P: 60" tone="gold" />
-
-      {/* Arrows */}
-      <Arrow x1={450} y1={122} x2={200} y2={166} />
-      <Arrow x1={450} y1={122} x2={700} y2={166} />
-      <Arrow x1={200} y1={238} x2={135} y2={290} />
-      <Arrow x1={200} y1={238} x2={370} y2={290} />
-
-      {/* Animated quota-flow dots */}
-      {/* path: org → foundation-models → fm-training */}
-      <MovingDot
-        path="M 450 122 C 370 148 270 160 200 166 C 175 205 155 250 135 290"
-        dur="4.5s"
-        delay="0s"
-      />
-      {/* path: org → foundation-models → fm-evaluation */}
-      <MovingDot
-        path="M 450 122 C 370 148 270 160 200 166 C 215 205 295 255 370 290"
-        color="var(--color-accent-bright)"
-        dur="4.5s"
-        delay="1.2s"
-      />
-      {/* path: org → applied-ai (leaf, stops here) */}
-      <MovingDot
-        path="M 450 122 C 535 145 645 160 700 166"
-        color="#f59e0b"
-        dur="3s"
-        delay="0.6s"
-      />
-
-      {/* Legend */}
-      <rect x={30} y={378} width={840} height={32} rx={5} fill="var(--color-panel)" stroke="var(--color-line-2)" />
-      <text x={46} y={393} fontSize="10.5" fill="var(--color-fg-mut)">
-        Q = quota (guaranteed) · L = limit (burst ceiling) · P = queue priority · Gold = leaf queue (accepts workloads) · Teal = intermediate (has children)
-      </text>
-      <text x={46} y={407} fontSize="10.5" fill="var(--color-fg-mut)">
-        applied-ai is a leaf at Layer 2 — it has no child queues and accepts workloads directly.
-      </text>
-    </Frame>
-  );
-}
-
 export function ReclaimAnimation() {
   const gpu = (key: string, protectedQuota = false) => (
     <g key={key}>

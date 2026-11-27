@@ -1,5 +1,20 @@
 # Validation record
 
+## Cleanup review — 2026-11-27
+
+Scope: local macOS working tree; repository package only. No VM provisioning or GPU execution was performed.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Website | Passed | Next.js 16.4.6 production build, TypeScript, all eight lesson routes |
+| Content references | Passed | `python3 scripts/check-content.py`: eight matching curriculum lessons, 15 literal local links, all three images referenced |
+| Script syntax | Passed | Bash syntax and Python AST parsing for all retained scripts |
+| Public links | Reviewed | Fixed Access Rules URL; repository URL returns anonymous 404 but matches Git remote; private slide sources require authentication; chart registry root returns 403; configured lab hostname times out outside its VM |
+| Full repository validator | Untested | Local Python lacks PyYAML and `ansible-playbook` is unavailable |
+| VM setup and exercises | Untested | No VM used for this cleanup |
+
+Removed the redundant standalone Helm installer and unused lesson diagrams/MDX registrations. Retained owner-run readiness, scheduling, CUDA probe, and cleanup helpers, which are staged by setup and documented in the recovery guide. All current images are used; upstream SVG reference assets and their license/provenance are intentionally retained.
+
 Date: **2026-11-17**. Scope: repository, public source/chart research, and local macOS web/shell execution. Per the user's instruction, no Brev VM was accessed or created.
 
 ## Passed

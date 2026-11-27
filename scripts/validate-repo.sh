@@ -2,6 +2,7 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$root"
+python3 scripts/check-content.py
 while IFS= read -r script; do bash -n "$script"; done < <(find scripts -type f -name '*.sh')
 python3 - <<'PY'
 import pathlib,ast,yaml,subprocess,json

@@ -2,7 +2,7 @@
 
 A Brev workshop for Kubernetes-familiar learners: inspect the integrated Run:ai platform, explore organizational entitlements and KAI scheduling, read Workload Map definitions, and examine GPU fractioning configuration around one real H100 and nine simulated GPUs.
 
-The current lessons focus on **read-only information retrieval**, with **platform installation as the one runnable exception**. Each command block contains one explained command. Learners install Run:ai in the installation lesson; simulator activation remains a separate VM preparation operation after the real GPU Operator is installed. Empty lists are expected where no departments, projects, or user workloads have been configured. The lifecycle and workload helpers remain available for VM preparation and future write-based exercises.
+The lessons combine **read-only inspection** with platform installation, JobSet registration and submission in the Workload Map lesson, and a UI tutorial that creates, inspects, and cleans up a fractional JobSet. Each command block contains one explained command. Learners install Run:ai in the installation lesson; simulator activation remains a separate VM preparation operation after the real GPU Operator is installed. Empty lists are expected where no departments, projects, or user workloads have been configured. The lifecycle and workload helpers remain available for VM preparation and additional exercises.
 
 The self-paced interactive website contains explanations, exercises, copy/run buttons, an embedded Bash terminal, lesson navigation, and browser-local completion checkboxes. It starts before Run:ai is installed.
 
@@ -97,13 +97,12 @@ The existing networking modules generate a private lab CA and certificates, conf
 | Platform configuration and installation | 15 | Read config.yaml, install Run:ai, inspect services, and open the platform UI |
 | KAI Scheduler | 20 | Read queues, priorities, groups, and existing scheduling events |
 | KAI Resource Management | 15 | Explain the problem, architecture, policy objects, and derived scheduler resources |
-| Workload Map | 8 | Compare sample workloads, Karta definitions, and recorded upstream output |
+| Workload Map | 30 | Inspect Karta definitions, register JobSet, submit a workload, and trace its scheduling groups |
 | GPU Fractioning Operator | 7 | Inspect configuration, node components, annotations, and monitoring targets |
-| Trace an existing workload | 5 | Connect policy → structure → placement and identify limits of the evidence |
-| **Core total** | **80** | |
-| Optional investigations | **60** | Fairness policy, group constraints, telemetry, and modular interfaces |
+| The AI workload and GPU orchestration platform | 30 | Inspect platform governance and reporting; submit, trace, and clean up a fractional JobSet through the UI |
+| **Core total** | **127** | |
 
-The 80-minute core path is self-paced. Allow additional time for cold platform installation. Simulator activation is a separate VM preparation task. `--step-timeout 15m0s` applies per installer step, not to the entire platform installation.
+The 127-minute core path is self-paced. Allow additional time for cold platform installation. Simulator activation is a separate VM preparation task. `--step-timeout 15m0s` applies per installer step, not to the entire platform installation.
 
 ## Configuration and repository layout
 

@@ -6,17 +6,21 @@ This workshop combines a physical GPU for real execution with a simulated fleet 
 
 ## Inspect your physical GPU
 
-Use **Run in shell** below to inspect the real GPU that the cluster has access to. It opens the **Physical GPU terminal** in the bottom drawer. You can also choose **Show lab shell** and enter the command yourself.
+Use **Run in shell** below to inspect the real GPU that the cluster has access to. It opens the lab shell in the bottom drawer. You can also choose **Show lab shell** and enter the command yourself.
 
-<CommandTerminal title="Physical GPU terminal" command="nvidia-smi" />
+```bash
+nvidia-smi
+```
 
 Look for the kind of GPU, its total device memory, the host driver version, and the CUDA compatibility reported by the driver.
 
 ## Inspect the Kubernetes nodes
 
-Use **Run in shell** below to explore the node names, their real/simulated labels, and advertised GPU capacity. This command opens a separate **Kubernetes nodes terminal**. Switch between sessions using the drawer’s shell selector; drag its top edge to resize it.
+Use **Run in shell** below to explore the node names, their real/simulated labels, and advertised GPU capacity. The command runs in the lab shell; drag the drawer’s top edge to resize it.
 
-<CommandTerminal title="Kubernetes nodes terminal" command={"kubectl get nodes -o custom-columns=NAME:.metadata.name,COMPUTE:'.metadata.labels.workshop\\.runai\\.dev/compute',GPU:'.status.allocatable.nvidia\\.com/gpu'"} />
+```bash
+kubectl get nodes -o custom-columns=NAME:.metadata.name,COMPUTE:'.metadata.labels.workshop\.runai\.dev/compute',GPU:'.status.allocatable.nvidia\.com/gpu'
+```
 
 You should see **four nodes**: one labeled `real` and three labeled `simulated`.
 

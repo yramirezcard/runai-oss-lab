@@ -7,29 +7,23 @@ import { AppLaunchButton } from "@/components/AppLaunchButton";
 import { RunaiFeatures } from "@/components/RunaiFeatures";
 import { RunaiOrganization } from "@/components/RunaiOrganization";
 import { RunaiProjects } from "@/components/RunaiProjects";
-import { RunaiWorkflow } from "@/components/RunaiWorkflow";
 import { LabArchitecture } from "@/components/LabArchitecture";
 import { PlatformComponents } from "@/components/PlatformComponents";
 import { ConfigurationColumns } from "@/components/ConfigurationColumns";
-import { KrmObjectModel, KrmQuotaExample, KrmPlacementExample } from "@/components/KrmExamples";
+import { KrmObjectModel } from "@/components/KrmExamples";
 import { GpuFractioningMemoryExample } from "@/components/GpuFractioningMemoryExample";
 import { GpuFractioningArchitecture } from "@/components/GpuFractioningArchitecture";
 import { KrmPlacementAssignment } from "@/components/KrmPlacementAssignment";
-import { KrmPolicyToPlacement } from "@/components/KrmPolicyToPlacement";
-import { KrmArchitecture, KrmResources } from "@/components/KrmArchitecture";
+import { KrmResources } from "@/components/KrmArchitecture";
 import { WorkloadMapLayers, WorkloadMapTree } from "@/components/WorkloadMapDiagrams";
 import { WorkloadMapContract } from "@/components/WorkloadMapContract";
-import { CommandTerminal } from "@/components/CommandTerminal";
-import { KaiArchitecture, QueueBasicDiagram, GangSchedulingAnimation, QueueHierarchy, ReclaimAnimation, PriorityClassDiagram, PreemptionAnimation, SchedulingCycle } from "@/components/diagrams/KaiVisuals";
-import { KaiOverview } from "@/components/KaiOverview";
+import { KaiArchitecture, QueueBasicDiagram, GangSchedulingAnimation, ReclaimAnimation, PriorityClassDiagram, PreemptionAnimation, SchedulingCycle } from "@/components/diagrams/KaiVisuals";
 const components: MDXComponents = {
   RunaiModuleConnections,
   RunaiPlatformCapabilities,
-  KaiOverview,
   KaiArchitecture,
   QueueBasicDiagram,
   GangSchedulingAnimation,
-  QueueHierarchy,
   ReclaimAnimation,
   PriorityClassDiagram,
   PreemptionAnimation,
@@ -38,11 +32,9 @@ const components: MDXComponents = {
   RunaiFeatures,
   RunaiOrganization,
   RunaiProjects,
-  RunaiWorkflow,
   LabArchitecture,
   PlatformComponents,
   ConfigurationColumns,
-  KrmArchitecture,
   KrmResources,
   WorkloadMapLayers,
   WorkloadMapContract,
@@ -52,10 +44,6 @@ const components: MDXComponents = {
   GpuFractioningMemoryExample,
   KrmObjectModel,
   KrmPlacementAssignment,
-  KrmPolicyToPlacement,
-  KrmQuotaExample,
-  KrmPlacementExample,
-  CommandTerminal,
   AppLaunchButton,
   pre: CodeBlock,
   table: ({ children, ...props }) => (
