@@ -1,5 +1,5 @@
 logs/*
-./scripts/logs/*
+/scripts/logs/
 ca.crt
 ca.key
 cp-cert.pem

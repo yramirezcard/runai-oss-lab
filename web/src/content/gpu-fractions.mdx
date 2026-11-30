@@ -1,5 +1,5 @@
 <Callout type="warning" title="Real GPU required for the hands-on">
-Use the lab's physical GPU node for this section. KWOK nodes cannot run CUDA, enforce GPU memory limits, or produce real GPU usage measurements. Run `nvidia-smi` in the lab terminal to check the physical device before continuing.
+Use the lab's physical GPU node for this section. KWOK nodes cannot run CUDA, enforce GPU memory limits, or produce real GPU usage measurements. On CPU-only VMs, read the explanations and inspect the API/controller, but skip real device, daemon, CUDA and memory enforcement checks. GPU Operator installs the GPU stack after bootstrap; host `nvidia-smi` is not required.
 </Callout>
 
 A terminal session, a model kept warm for fast responses, and a small inference service may each use only part of a GPU's memory, however giving each workload a whole GPU leaves memory idle.
@@ -22,10 +22,10 @@ The examples use a container named **app**, with an **8 GiB request** and a **16
 
 ## Check the real device and installed API
 
-Read the physical GPU model, driver, memory, and active processes.
+Read the discovered physical GPU model and driver. CPU-only VMs return no matching nodes. For live device/process inspection, run `nvidia-smi` inside the operator’s driver Pod; a containerized driver does not require a host `nvidia-smi` executable.
 
 ```bash
-nvidia-smi
+kubectl get nodes -l nvidia.com/gpu.present=true -o custom-columns=NAME:.metadata.name,GPU:'.metadata.labels.nvidia\.com/gpu\.product',DRIVER:'.metadata.labels.nvidia\.com/cuda\.driver-version\.full'
 ```
 
 Discover the installed API definitions.

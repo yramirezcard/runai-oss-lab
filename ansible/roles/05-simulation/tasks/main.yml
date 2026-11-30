@@ -32,4 +32,4 @@
 
 - name: Explain the deferred GPU activation
   ansible.builtin.debug:
-    msg: After Runai installs the real GPU Operator, run ./labs/activate-simulation.sh from the learner workspace.
+    msg: On CPU-only and GPU VMs, after Runai installs the GPU Operator CRDs, run ./labs/activate-simulation.sh from the learner workspace.

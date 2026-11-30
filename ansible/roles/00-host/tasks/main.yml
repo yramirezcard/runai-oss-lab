@@ -9,7 +9,7 @@
 
 - name: Inspect Node.js major version
   ansible.builtin.command:
-    argv: [node, -p, 'process.versions.node.split(".")[0]']
+    argv: [/usr/bin/node, -p, 'process.versions.node.split(".")[0]']
   register: installed_node
   changed_when: false
   failed_when: false
@@ -19,6 +19,11 @@
   when: installed_node.rc != 0 or installed_node.stdout != node_major
   become: true
   block:
+    - name: Remove distro Node.js headers that conflict with NodeSource
+      ansible.builtin.apt:
+        name: libnode-dev
+        state: absent
+        autoremove: false
     - name: Download NodeSource repository setup
       ansible.builtin.get_url:
         url: "https://deb.nodesource.com/setup_{{ node_major }}.x"

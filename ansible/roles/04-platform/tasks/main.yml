@@ -25,7 +25,9 @@
 
 - name: Verify the Gateway host listener with the intended TLS hostname
   ansible.builtin.command:
-    argv: [curl, --silent, --show-error, --cacert, ca.crt, --resolve, '{{ runai_domain }}:443:127.0.0.1', -o, /dev/null, -w, '%{http_code}', 'https://{{ runai_domain }}/']
+    # The DNS helper maps the hostname to the Gateway's published node address.
+    # ServiceLB's host listener is not necessarily reachable on loopback.
+    argv: [curl, --silent, --show-error, --connect-timeout, '5', --max-time, '15', --noproxy, '*', --cacert, ca.crt, -o, /dev/null, -w, '%{http_code}', 'https://{{ runai_domain }}/']
     chdir: "{{ lab_workspace }}"
   register: gateway_http
   changed_when: false

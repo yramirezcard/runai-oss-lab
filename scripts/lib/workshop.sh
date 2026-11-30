@@ -5,7 +5,7 @@ WORKSHOP_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 _load_workshop_environment() {
  local line key index
  local pattern='^: "\$\{([A-Z0-9_]+):='
- local keys=(WORKSHOP_ALLOWED_ORIGINS RUNAI_INSTALLER_SHA256)
+ local keys=(RUNAI_INSTALLER_SHA256)
  local saved_keys=() saved_values=()
  # Read supported names from the authoritative defaults, without duplicating pins.
  while IFS= read -r line; do

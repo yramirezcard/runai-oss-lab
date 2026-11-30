@@ -1,0 +1,95 @@
+---
+- name: Inspect the staged installer and repository configuration
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ lab_workspace }}/runai-installer-linux-amd64"
+    - "{{ repo_root }}/config.yaml"
+    - "{{ lab_kubeconfig }}"
+  register: runai_install_inputs
+
+- name: Require installation prerequisites from the full bootstrap
+  ansible.builtin.assert:
+    that:
+      - runai_install_inputs.results | map(attribute='stat.exists') | min
+      - runai_install_inputs.results[0].stat.executable | default(false)
+    fail_msg: Run the full bootstrap first to prepare the installer, repository configuration, certificates, Gateway, and kubeconfig.
+
+- name: Create a private directory for installer diagnostics
+  ansible.builtin.file:
+    path: "{{ runai_install_log_dir }}"
+    state: directory
+    mode: "0700"
+
+# Re-run the installer's reconciliation on setup reruns; a marker file would
+# conceal failed/deleted releases or later changes to the source configuration.
+- name: Install the Runai platform from the repository configuration
+  block:
+    - name: Run the Runai installer non-interactively
+      ansible.builtin.command:
+        argv:
+          - "{{ lab_workspace }}/runai-installer-linux-amd64"
+          - install
+          - --config
+          - "{{ repo_root }}/config.yaml"
+          - --kubeconfig
+          - "{{ lab_kubeconfig }}"
+          - --yes
+          - --step-timeout
+          - "{{ runai_step_timeout }}"
+          - --execution-timeout
+          - "{{ runai_execution_timeout }}"
+          - --logs-dir
+          - "{{ runai_install_log_dir }}"
+          - --events-file
+          - "{{ runai_install_log_dir }}/events.ndjson"
+          - --status-file
+          - "{{ runai_install_log_dir }}/status.json"
+        # Certificate paths in config.yaml refer to files prepared here.
+        chdir: "{{ lab_workspace }}"
+      async: "{{ runai_install_async_timeout }}"
+      poll: "{{ runai_install_poll_interval }}"
+      register: runai_install_result
+      # GPU Operator may briefly interrupt the local API while configuring the
+      # runtime. Retry those transport failures; report other failures at once.
+      until: >-
+        (runai_install_result.rc | default(1)) == 0 or
+        not ((runai_install_result.stderr | default('')) is search('connect: connection refused|connection reset by peer|unexpected EOF'))
+      retries: "{{ runai_install_retry_count }}"
+      delay: "{{ runai_install_retry_delay }}"
+      changed_when: true
+      when: not ansible_check_mode
+  rescue:
+    - name: Report an unsuccessful platform installation
+      ansible.builtin.fail:
+        msg: "Runai installation failed. Inspect {{ runai_install_log_dir }} and the failed installer task above. Correct the cause, then rerun scripts/brev-setup.sh --tags runai."
+
+
+  always:
+    # The pinned installer emits run_completed even when --status-file does not
+    # produce a file. Persist that authoritative summary with native Ansible.
+    - name: Read the installer event stream
+      ansible.builtin.slurp:
+        src: "{{ runai_install_log_dir }}/events.ndjson"
+      register: runai_installer_events
+      failed_when: false
+      when: not ansible_check_mode
+
+    - name: Save the final installer summary
+      ansible.builtin.copy:
+        content: >-
+          {{ ((runai_installer_events.content | b64decode).splitlines()
+              | reject('equalto', '') | map('from_json')
+              | selectattr('kind', 'defined')
+              | selectattr('kind', 'equalto', 'run_completed')
+              | map(attribute='run') | list | last | default({})) | to_nice_json }}
+        dest: "{{ runai_install_log_dir }}/status.json"
+        mode: "0600"
+      when:
+        - not ansible_check_mode
+        - runai_installer_events.content is defined
+
+- name: Report platform installation completion
+  ansible.builtin.debug:
+    msg: "Runai installation completed. Installer diagnostics: {{ runai_install_log_dir }}. Simulator GPU activation remains a separate owner-run step."
+  when: not ansible_check_mode

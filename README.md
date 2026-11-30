@@ -1,8 +1,8 @@
 # Run:ai 3.0 — a modular AI factory workshop
 
-A Brev workshop for Kubernetes-familiar learners: inspect the integrated Run:ai platform, explore organizational entitlements and KAI scheduling, read Workload Map definitions, and examine GPU fractioning configuration around one real H100 and nine simulated GPUs.
+A Brev workshop for Kubernetes-familiar learners: inspect the integrated Run:ai platform, explore organizational entitlements and KAI scheduling, read Workload Map definitions, and examine GPU fractioning configuration on a CPU-only or NVIDIA GPU VM with nine simulated GPUs. Physical GPU exercises are optional.
 
-The lessons combine **read-only inspection** with platform installation, JobSet registration and submission in the Workload Map lesson, and a UI tutorial that creates, inspects, and cleans up a fractional JobSet. Each command block contains one explained command. Learners install Run:ai in the installation lesson; simulator activation remains a separate VM preparation operation after the real GPU Operator is installed. Empty lists are expected where no departments, projects, or user workloads have been configured.
+The lessons combine **read-only inspection** with platform installation, JobSet registration and submission in the Workload Map lesson, and a UI tutorial that creates, inspects, and cleans up a fractional JobSet. Each command block contains one explained command. Brev setup installs Run:ai automatically through Ansible; simulator activation remains a separate VM preparation operation after GPU Operator is installed. The web installation lesson is retained unchanged for now. Empty lists are expected where no departments, projects, or user workloads have been configured.
 
 The self-paced interactive website contains explanations, exercises, copy/run buttons, an embedded Bash terminal, lesson navigation, and browser-local completion checkboxes. It starts before Run:ai is installed.
 
@@ -25,20 +25,20 @@ npm run dev
 
 Open [the local workshop](http://localhost:3000). All lessons render without a cluster. The embedded terminal opens **a real shell on your PC**, in this repository; it does not create or connect to a Brev VM. The shell labels this as LOCAL PREVIEW. Kubernetes/GPU lab commands require the provisioned environment and will fail or report missing prerequisites locally. Simple shell commands work. No command runs until you choose Run or enter it yourself.
 
-Default binding is loopback. Optional local production preview: `npm run build && npm start`. To change the port, also set `WORKSHOP_ALLOWED_ORIGINS` to the exact browser origin. `LAB_CWD` and `LAB_KUBECONFIG` explicitly select a terminal workspace and cluster. The preview points Kubernetes at a lab-specific kubeconfig path rather than implicitly selecting your normal cluster.
+Default binding is loopback. Optional local production preview: `npm run build && npm start`. The embedded terminal automatically matches the browser origin to the request host, including its port. `LAB_CWD` and `LAB_KUBECONFIG` explicitly select a terminal workspace and cluster. The preview points Kubernetes at a lab-specific kubeconfig path rather than implicitly selecting your normal cluster.
 
-## GPU VM requirements
+## VM requirements
 
-One personal **Ubuntu 22.04 or 24.04 amd64 VM with one NVIDIA H100** hosts everything. This is a teaching topology, not a highly available production deployment.
+One personal **Ubuntu 22.04 or 24.04 amd64 VM, with or without NVIDIA GPUs**, hosts everything. Ubuntu 24.04 is recommended for the pinned operator-managed driver image. This is a teaching topology, not a highly available production deployment.
 
 | Resource | Required / recommended |
 | --- | --- |
-| Physical GPU | Exactly **1 H100**, typically 80 GB VRAM; record actual model/memory |
+| Physical GPU | Optional; use a GPU supported by the configured NVIDIA driver for real CUDA/fractioning exercises. No H100 or GPU-count restriction is enforced. |
 | CPU | **24 vCPU minimum; 32 vCPU recommended** |
 | System RAM | **64 GB minimum; 96 GB recommended** for image pulls, builds, monitoring, and headroom |
 | Disk | **250 GB provisioned**, at least **180 GiB free** before setup; fast local storage preferred |
-| Host driver | Working, preinstalled **r615 or later**, required for CUDA-native memory fractioning |
-| NVIDIA Container Toolkit | Working, preinstalled **1.20.1 or later**; must support the chosen driver/GPU |
+| NVIDIA driver | Installed by GPU Operator on GPU nodes; `config.yaml` selects **615.71.09** for real memory fractioning. Not needed on CPU-only VMs. |
+| NVIDIA Container Toolkit | Installed/configured by GPU Operator on GPU nodes; the pinned operator bundles **1.20.1**. Not needed on CPU-only VMs. |
 | Host capabilities | systemd, passwordless sudo for `ubuntu`, cgroup v2, privileged containers, host paths, and containerd NRI |
 | Network | Outbound HTTPS to GitHub, GHCR, NGC/NVCR, K3s, Helm, NodeSource, and npm |
 | Browser access | Authenticated personal-VM access for port 3000 including WebSockets; reachable Run:ai HTTPS hostname on 443 |
@@ -47,42 +47,71 @@ Sizing rationale: the pinned upstream requirements list **10 CPU cores / 12 GB R
 
 Three KWOK nodes each advertise **3 simulated GPUs**, for **9 simulated GPUs total**. Their advertised CPU, RAM, and VRAM do not increase physical VM capacity. They cannot run services, CUDA, networking, or storage workloads. Real services have required real-node affinity; fake nodes also carry a NoSchedule taint.
 
+### CPU-only and physical GPU behavior
+
+The same setup command and installer configuration serve both VM types; no GPU mode flag is required. GPU Operator/NFD discovers actual hardware after Kubernetes starts. The `real` node label means the physical VM that executes services, even when it has no GPU.
+
+| Capability | CPU-only VM | NVIDIA GPU VM |
+| --- | --- | --- |
+| Website, Run:ai UI, governance, KAI/KRM, Workload Map scheduling | Available | Available |
+| Nine KWOK simulated GPUs | Available after simulator activation | Available after simulator activation |
+| Real CUDA execution, GPU utilization, GPU memory enforcement | Skip | Requires compatible hardware and a ready driver/toolkit stack |
+| Fractional JobSet UI exercise targeting the physical GPU | Read the walkthrough; skip submission | Run after checking physical capacity |
+
+Fake GPU Operator supplies simulated capacity, not NVIDIA kernel drivers or a CUDA runtime. The real GPU Operator is retained on CPU-only VMs to supply the CRDs reused by the simulator; its GPU operands have no physical GPU nodes to target. Simulated nodes remain labeled `nvidia.com/gpu.present=false` and do not receive real GPU operands.
+
+K3s boots with `runc`, so platform installation does not depend on NVIDIA tools. GPU Operator configures the K3s containerd socket, reads K3s’s generated configuration explicitly through `RUNTIME_CONFIG_SOURCE=file=...`, and writes its runtime drop-in into K3s’s persistent `config-v3.toml.d` imports directory. Real GPU Pods should use `runtimeClassName: nvidia` when NVIDIA runtime access is required. NRI remains enabled independently.
+
+Preflight retains OS/architecture, `ubuntu` user, CPU/RAM/disk, cgroup v2, and passwordless-sudo checks. CPU-only mode does not reduce the co-located platform’s resource requirements. It does not probe GPU model/count or require driver/toolkit binaries. GPU-stack compatibility is validated after installation. The driver pin follows NVIDIA’s [operator-managed r615 example](https://docs.nvidia.com/dynamo/many-model-serving/build-the-kai-scheduler-and-gpu-fractioning-forks); verify an image for your OS/kernel/GPU before changing it. The documented image is for Ubuntu 24.04; other OS images require verification.
+
 ## Prepare a Brev launchable
 
 See [exact launch settings](brev/launchable.md) and the VM requirements above before provisioning.
 
-1. Select the VM profile above and prepare a compatible host driver/toolkit. Bootstrap checks them and does not replace the running GPU driver.
-2. Clone this repository into the learner's account. Copy `.env.example` to `.env` and set the actual workshop URL and Run:ai hostname/URL. The default Run:ai name is `runai.brev.cloud` for lab DNS; it is **not** a claim that you control public DNS for that name.
-3. Confirm availability of the matching official `runai-installer-linux-amd64` binary. The documented GitHub asset URL is tried by setup, but the inspected public 3.0.26 release metadata exposed no assets. If the URL is unavailable, stage the matching official binary in the checkout or set `RUNAI_INSTALLER_URL` to its approved distribution location. `RUNAI_INSTALLER_SHA256` optionally verifies a separately obtained checksum. Setup fails clearly instead of using another release.
+1. Select a CPU-only or GPU VM with the resources above. No preinstalled NVIDIA driver, toolkit, or `nvidia-smi` is required. Prefer a clean GPU image for operator-managed installation. If a cloud image already provides a driver/toolkit, review GPU Operator’s [preinstalled-stack options](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/26.7/getting-started.html) and adjust `driver.enabled` / `toolkit.enabled` in `config.yaml`; bootstrap does not remove existing host packages.
+2. Clone this repository into the learner's account. Copy `.env.example` to `.env` and set the Run:ai hostname/URL. The workshop browser URL does not need an environment variable. The default Run:ai name is `runai.brev.cloud` for lab DNS; it is **not** a claim that you control public DNS for that name.
+3. Confirm availability of the matching official `runai-installer-linux-amd64` binary. Setup downloads the pinned official GitHub release asset. If that URL is unavailable, stage the matching official binary in the checkout or set `RUNAI_INSTALLER_URL` to its approved distribution location. `RUNAI_INSTALLER_SHA256` optionally verifies a separately obtained checksum. Setup fails clearly instead of using another release.
 4. Run as `ubuntu`:
 
 ```bash
 ./scripts/brev-setup.sh
 ```
 
-Bootstrap prepares host tools and K3s, installs Helm, stages a private learner workspace, prepares Gateway/TLS/DNS, creates KWOK nodes, stages the installer, and starts the website. Output streams to the launch log and `~/setup.log`; required failures propagate. The simulator's GPU activation occurs **after** the real GPU Operator is installed, to avoid CRD/runtime ownership conflicts.
+Bootstrap prepares host tools and K3s, installs Helm, stages a private learner workspace, prepares Gateway/TLS/DNS, creates KWOK nodes, stages the installer, starts the website, and installs Run:ai through the `07-runai` Ansible role. Output streams to the launch log and `~/setup.log`; required failures propagate. The simulator's GPU activation occurs **after** the real GPU Operator is installed, to avoid CRD/runtime ownership conflicts.
 
-From the prepared workspace, read the checkout path recorded in `.workshop-repo` to use the repository configuration directly:
+Platform installation is part of `brev-setup.sh`; learners do not need to invoke the installer. The new role runs the staged installer directly, as `ubuntu`, against the repository's `config.yaml` and the lab kubeconfig. Its working directory is the prepared workspace so the existing certificate paths resolve correctly. `--yes` disables prompts; preflight remains enabled. Default timeouts are 15 minutes per step and 60 minutes overall, with a 65-minute Ansible async deadline per attempt. Ansible retries at most twice, 30 seconds apart, for recognized API transport failures; configuration and other failures stop immediately.
+
+Installer diagnostics are written under `~/runai-oss-labs/runai-installer-logs/`: `events.ndjson` records progress and `status.json` contains the final summary. Ansible polls the installation and propagates failure to the launcher. Follow progress from another shell with:
 
 ```bash
-./runai-installer-linux-amd64 install --config "$(cat .workshop-repo)/config.yaml" --step-timeout 15m0s
+tail -f ~/runai-oss-labs/runai-installer-logs/events.ndjson
 ```
 
-After the real GPU Operator is ready, the owner can activate the protected simulator integration from that same workspace:
+After a full bootstrap has prepared the prerequisites, retry installation directly through the role:
+
+```bash
+./scripts/brev-setup.sh --tags runai
+```
+
+The role re-invokes the installer on reruns so the installer can apply the source configuration and retry partial installations. Existing prerequisite releases may be skipped by the installer; changes to their Helm values require upgrading those releases explicitly. It deliberately does not skip based on a completion marker. It reports a change whenever the installer runs. Override its timeouts through Ansible variables if needed, for example `-e runai_execution_timeout=90m0s -e runai_install_async_timeout=5700`.
+
+After platform installation has supplied the GPU Operator CRDs (also on CPU-only VMs), the owner can activate the protected simulator integration from that same workspace:
 
 ```bash
 ./labs/activate-simulation.sh
 ```
 
-The platform installation command has a **Run in shell** action in the lesson. Simulator activation remains outside the runnable lesson blocks; all other lesson commands retrieve information.
+The web installation lesson still contains the manual installer command; its content is intentionally unchanged during this setup transition. The platform is already installed when full setup completes. Simulator activation remains an owner-run operation.
 
-The installer reads the [repository configuration](config.yaml) directly, including its fixed domain, versions, real-node affinity, and K3s CRI socket path. Setup does not generate or copy this file. Keep its domain and versions aligned with the networking and installer settings in `config/defaults.env` or `.env`. The profile uses the Community distribution, a preinstalled driver/toolkit, GPU Operator 26.7.1, CDI support, and the GPU Operator's CDI NRI plugin disabled. Containerd NRI is enabled separately for GPU fractioning. The integrated chart owns KAI/KRM/fractioning; bootstrap does not install competing standalone controllers.
+The installer reads the [repository configuration](config.yaml) directly, including its fixed domain, versions, real-node affinity, and K3s CRI socket path. Setup does not generate or copy this file. Keep its domain and versions aligned with the networking and installer settings in `config/defaults.env` or `.env`. The profile uses the Community distribution, GPU Operator 26.7.1 managing the driver/toolkit on detected NVIDIA GPU nodes, CDI support, and the GPU Operator's CDI NRI plugin disabled. Containerd NRI is enabled separately for GPU fractioning. The integrated chart owns KAI/KRM/fractioning; bootstrap does not install competing standalone controllers.
+
+On an owned existing cluster, a setup rerun removes the former explicit `default-runtime` bootstrap setting to use K3s’s built-in runtime and restarts K3s when needed. The `07-runai` role then re-runs the installer with the current `config.yaml` to reconcile the platform, including GPU Operator settings. Review that migration before running GPU workloads.
 
 Setup reruns preserve certificates and lesson assets in `~/runai-oss-labs`. They rebuild the website and check the existing cluster rather than reinstalling it. Changing environment defaults does not modify the repository installer configuration. Review changes and reset selected files deliberately.
 
 ## URLs, DNS, and TLS
 
-`WORKSHOP_URL` is the full learner-facing port-3000 URL; `WORKSHOP_ALLOWED_ORIGINS` can contain comma-separated exact browser origins. Use the supplied Brev URL unchanged. The server binds `0.0.0.0` only in the VM service. The terminal grants the learner's real VM shell; use a personal VM behind Brev access controls. This is not a shared multi-user authentication/isolation system.
+The embedded terminal checks that the browser’s HTTP(S) origin host and port match the request’s `Host`. When a reverse proxy rewrites `Host`, it must overwrite `X-Forwarded-Host` with the original public host and port; this header takes precedence. A single host is required, rather than a comma-separated proxy chain. TLS may terminate at the proxy. Missing, malformed, or mismatched origins are rejected. No workshop URL or origin environment variable is needed. The server binds `0.0.0.0` only in the VM service. The terminal grants the learner's real VM shell; use a personal VM behind Brev access controls. This is not a shared multi-user authentication/isolation system.
 
 `RUNAI_URL` is the full browser-facing Run:ai URL. Its hostname must match `RUNAI_DOMAIN`, installer configuration, Gateway routing, certificate SANs, and login redirects. Merely exposing a random HTTPS tunnel does not establish these requirements. Use a Brev mapping that supports the required hostname and HTTPS upstream, or route an owned DNS name to host port 443. Do not append `:443` to a separate tunnel URL or derive one tunnel name from another.
 
@@ -93,8 +122,8 @@ The existing networking modules generate a private lab CA and certificates, conf
 | Lesson | Core minutes | Observable outcome |
 | --- | ---: | --- |
 | Overview | 5 | Identify who Run:ai helps and distinguish the control plane from cluster services |
-| Orientation and inventory | 5 | Distinguish one real GPU node from the simulated fleet |
-| Platform configuration and installation | 15 | Read config.yaml, install Run:ai, inspect services, and open the platform UI |
+| Orientation and inventory | 5 | Distinguish the physical CPU/GPU host from the simulated fleet |
+| Platform configuration and installation | 15 | Read config.yaml, inspect installed services, and open the platform UI |
 | KAI Scheduler | 20 | Read queues, priorities, groups, and existing scheduling events |
 | KAI Resource Management | 15 | Explain the problem, architecture, policy objects, and derived scheduler resources |
 | Workload Map | 30 | Inspect Karta definitions, register JobSet, submit a workload, and trace its scheduling groups |
@@ -102,7 +131,7 @@ The existing networking modules generate a private lab CA and certificates, conf
 | The AI workload and GPU orchestration platform | 30 | Inspect platform governance and reporting; submit, trace, and clean up a fractional JobSet through the UI |
 | **Core total** | **127** | |
 
-The 127-minute core path is self-paced. Allow additional time for cold platform installation. Simulator activation is a separate VM preparation task. `--step-timeout 15m0s` applies per installer step, not to the entire platform installation.
+The 127-minute core path is self-paced. Allow additional bootstrap time for cold platform installation. Simulator activation is a separate VM preparation task. `--step-timeout 15m0s` applies per installer step, not to the entire platform installation.
 
 ## Configuration and repository layout
 
@@ -121,17 +150,18 @@ tests/         bootstrap configuration, launcher, and workspace checks
 
 ## Setup structure and reruns
 
-`scripts/brev-setup.sh` locates the checkout from its own path and streams `scripts/setup.sh` output to Brev and `~/setup.log`. Setup loads shared configuration, runs `scripts/00-preflight.sh`, installs Ansible, and runs the local inventory. Required failures propagate to Brev.
+`scripts/brev-setup.sh` is the single setup entry point. It locates the checkout from its own path, loads shared configuration, runs `scripts/00-preflight.sh`, installs Ansible, and runs the local inventory. Output streams to Brev and `~/setup.log`. Required failures propagate to Brev.
 
 | Role | Tag | Responsibility |
 | --- | --- | --- |
-| `00-host` | `host` | Host packages and Node.js |
+| `00-host` | `host` | Host packages and system Node.js; remove conflicting distro `libnode-dev` before NodeSource installation |
 | `01-k3s` | `cluster`, `k3s` | Pinned server, ownership/version checks, private kubeconfig, real-node labels, containerd NRI |
 | `02-tooling` | `tooling`, `helm` | Pinned, checksum-verified Helm; kubectl is provided by K3s |
 | `03-workspace` | `workspace` | Exercise assets and checkout location; preserve learner edits |
 | `04-platform` | `platform`, `networking` | Gateway/TLS/DNS helpers, host listener check, installer staging |
 | `05-simulation` | `simulation`, `kwok` | KWOK controller, lifecycle stages, and three simulated nodes |
 | `06-workshop` | `workshop` | Website build, environment file, systemd service, HTTP readiness |
+| `07-runai` | `runai` | Non-interactive Run:ai installation with the staged installer, explicit kubeconfig, timeouts, and persistent diagnostics |
 
 Run full setup once before selecting individual roles. Tags select roles; they do not automatically run prerequisites. Setup accepts Ansible options, for example:
 
@@ -143,7 +173,7 @@ Run full setup once before selecting individual roles. Tags select roles; they d
 ./scripts/brev-setup.sh --tags workshop
 ```
 
-Roles manage host packages, K3s installation/configuration, kubeconfig files, Helm, staged assets, and service definitions directly. Focused shell/Python helpers retain the specialized networking and installer logic. No separate shell K3s installer remains. Networking preparation and website builds deliberately rerun and report changes. Other tasks inspect state or preserve existing files. Check mode cannot fully predict the remaining command-based operations.
+Roles manage host packages, K3s installation/configuration, kubeconfig files, Helm, staged assets, and service definitions directly. Node.js detection and the website service use `/usr/bin/node`, so a shell-specific NVM installation does not override the managed runtime. Gateway readiness checks use the configured hostname and published VM address, with bounded connection/request timeouts. Focused shell/Python helpers retain the specialized networking and installer logic. No separate shell K3s installer remains. Networking preparation and website builds deliberately rerun and report changes. Other tasks inspect state or preserve existing files. Check mode cannot fully predict the remaining command-based operations.
 
 ## Validation
 
@@ -157,7 +187,13 @@ python3 scripts/check-content.py
 python3 -m unittest discover -s tests -v
 ```
 
-The workspace integration test also runs when `ansible-playbook` and PyYAML are installed. It stages files into a temporary directory and verifies that a second run preserves learner edits. It does not provision the host. For an Ansible syntax check with shared configuration loaded:
+Check terminal origin validation (Node.js, no npm dependencies required):
+
+```bash
+node --test tests/request-origin.test.mjs
+```
+
+The preflight regression tests simulate a host without NVIDIA prerequisites and check that platform CPU/disk, cgroup v2, and sudo requirements remain enforced. Simulator activation tests also cover a CPU-only physical node and missing operator CRDs. These tests mock external CLIs and do not provision the host. When Ansible is installed, the Run:ai role integration tests execute the actual role against a temporary fake installer to verify argument forwarding, working directory, failure propagation, transient-error retries, and check mode. For an Ansible syntax check with shared configuration loaded:
 
 ```bash
 bash -c 'source scripts/lib/workshop.sh; ansible-playbook -i ansible/inventory/hosts.ini ansible/site.yml --syntax-check'
@@ -171,7 +207,7 @@ cd web
 npm run build
 ```
 
-Local checks do not establish GPU VM readiness. On the intended VM, validate clean setup and a rerun, platform installation, simulator capacity, real CUDA enforcement, service restart, private kubeconfig access, and external browser/WebSocket access. The Run:ai installation remains a learner activity; fake GPU activation follows the real GPU Operator installation.
+Local checks do not establish GPU VM readiness. Validate clean setup and a rerun on both CPU-only and GPU VMs, platform installation, simulator capacity, service restart, private kubeconfig access, and external browser/WebSocket access. On GPU VMs also validate operator-managed driver/toolkit installation, runtime persistence across K3s restart, and real CUDA/fractioning enforcement. On CPU-only VMs verify that the physical node advertises no GPUs and that no real GPU operands target the KWOK nodes. Run:ai installation is automated by the final Ansible role; fake GPU activation remains separate and follows GPU Operator installation.
 
 ## Reset and cleanup
 

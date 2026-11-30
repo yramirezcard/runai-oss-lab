@@ -136,7 +136,8 @@ This sample prints a message and waits for up to 30 minutes so you have time to 
 
 - Sign in to the Run:ai UI with permission to view the lab project and create, inspect, stop, and delete its workloads.
 - Complete the [JobSet registration and controller installation in the Workload Map lesson](/learn/workload-map). The JobSet workload type and its Karta must be ready in the lab cluster.
-- Use the existing **research** project, or another lab project with access to the real H100's node pool. It needs at least **0.5 GPU quota** in that pool and enough remaining CPU and memory quota for both Pods.
+- **CPU-only VM:** read this fractional JobSet walkthrough but skip submission; it targets physical GPU capacity.
+- Use the existing **research** project, or another lab project with access to the physical NVIDIA GPU's node pool. It needs at least **0.5 GPU quota** in that pool and enough remaining CPU and memory quota for both Pods.
 - Ensure at least half of the real GPU's memory capacity is available for allocation and the installed fractioning components are ready. If the earlier `jobset-sample` still occupies the real GPU, stop that earlier exercise workload before continuing. Leave other users' workloads running.
 
 The manifest selects `workshop.runai.dev/compute: real`. Both Pods must fit on the physical GPU node; the nine simulated GPUs cannot satisfy this selector.
@@ -145,7 +146,7 @@ The manifest selects `workshop.runai.dev/compute: real`. Both Pods must fit on t
 
 1. Go to **Organization → Projects** and select the lab **cluster**.
 2. Find **research**. Note its **Department**, **GPU quota**, and **Allocated GPUs**.
-3. Click the value in **Node pool(s)** to open the pool allocation details. Locate the pool containing the real H100.
+3. Click the value in **Node pool(s)** to open the pool allocation details. Locate the pool containing the physical NVIDIA GPU.
 4. Read that pool's **GPU quota**, **Allocated GPUs**, **Max GPU devices allocation**, and **Over-quota weight**, where available. The quota and available physical memory must allow the sample's total request of 0.5.
 5. Close the pool details and keep the project name for submission.
 
@@ -184,6 +185,7 @@ spec:
                 gpu-fraction: "0.25"
             spec:
               restartPolicy: Never
+              runtimeClassName: nvidia
               nodeSelector:
                 workshop.runai.dev/compute: real
               containers:
@@ -211,6 +213,7 @@ spec:
                 gpu-fraction: "0.25"
             spec:
               restartPolicy: Never
+              runtimeClassName: nvidia
               nodeSelector:
                 workshop.runai.dev/compute: real
               containers:
@@ -315,6 +318,6 @@ runai node list --json
 
 Compare the nodes and GPU inventory with the UI's **Resources → Nodes** view. This is a current inventory snapshot. Historical consumption CSVs use the **Reports UI or Reports API** in this release. The experimental `runai report metrics` command manages CLI metrics logs; it is a separate feature.
 
-On this mixed lab, use measurements from the real H100 for physical utilization claims. Synthetic allocations on KWOK nodes do not establish GPU work or throughput.
+On this mixed lab, use measurements from the physical NVIDIA GPU for physical utilization claims. Synthetic allocations on KWOK nodes do not establish GPU work or throughput.
 
 [Reports](https://docs.nvidia.com/run-ai/self-hosted/documentation/platform-management/monitor-performance/reports) · [Metrics-service implementation](https://github.com/dsx-ai-factory/run-ai/tree/3.0.26/control-plane/metrics-service) · [CLI reference](https://github.com/dsx-ai-factory/run-ai/tree/3.0.26/docs/reference/cli)

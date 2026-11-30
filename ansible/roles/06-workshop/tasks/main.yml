@@ -3,17 +3,21 @@
   ansible.builtin.command:
     argv: [npm, ci, --include=dev]
     chdir: "{{ repo_root }}/web"
+  environment:
+    PATH: "/usr/bin:{{ lookup('env', 'PATH') }}"
   changed_when: true
 
 - name: Build the production website
   ansible.builtin.command:
     argv: [npm, run, build]
     chdir: "{{ repo_root }}/web"
+  environment:
+    PATH: "/usr/bin:{{ lookup('env', 'PATH') }}"
   changed_when: true
   notify: Restart workshop website
 
 - name: Locate Node.js for the systemd service
-  ansible.builtin.command: which node
+  ansible.builtin.command: readlink -f /usr/bin/node
   register: node_binary
   changed_when: false
 

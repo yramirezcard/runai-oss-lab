@@ -1,0 +1,9 @@
+---
+runai_step_timeout: 15m0s
+runai_execution_timeout: 60m0s
+# Allow the installer time to exit and write its final status after its deadline.
+runai_install_async_timeout: 3900
+runai_install_poll_interval: 15
+runai_install_log_dir: "{{ lab_workspace }}/runai-installer-logs"
+runai_install_retry_count: 2
+runai_install_retry_delay: 30

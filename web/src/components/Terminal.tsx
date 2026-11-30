@@ -84,19 +84,22 @@ export function Terminal({
     let ro: ResizeObserver | undefined;
     let onTheme: (() => void) | undefined;
     let disposed = false;
+    let connected = false;
+    let connectionFailed = false;
     setErr(null);
     setStatus("connecting");
 
     const proto = location.protocol === "https:" ? "wss" : "ws";
     const url = `${proto}://${location.host}/ws/term`;
     const watchdog = setTimeout(() => {
-      if (!disposed && ws && ws.readyState !== WebSocket.OPEN) {
+      if (!disposed && !connected) {
+        connectionFailed = true;
         setStatus("error");
         setErr(
-          `Couldn't open ${url} after 8s — likely a proxy not forwarding WebSocket upgrades, or a stale page (hard-refresh).`,
+          `Could not connect to ${url} after 8s. Check that the workshop is reachable and the proxy forwards WebSocket upgrades, then reconnect.`,
         );
         try {
-          ws.close();
+          ws?.close();
         } catch {}
       }
     }, 8000);
@@ -106,7 +109,7 @@ export function Terminal({
         const { Terminal: XTerm } = await import("@xterm/xterm");
         const { FitAddon } = await import("@xterm/addon-fit");
         await import("@xterm/xterm/css/xterm.css");
-        if (disposed) return;
+        if (disposed || connectionFailed) return;
 
         term = new XTerm({
           fontFamily:
@@ -136,6 +139,7 @@ export function Terminal({
         ws = new WebSocket(url);
         ws.onopen = () => {
           clearTimeout(watchdog);
+          connected = true;
           setStatus("live");
           registerShellSender((text) => {
             if (ws!.readyState === 1)
@@ -168,17 +172,25 @@ export function Terminal({
           );
         ws.onclose = () => {
           if (disposed) return;
-          setStatus("closed");
+          clearTimeout(watchdog);
+          if (!connectionFailed) setStatus("closed");
           registerShellSender(null, scope);
         };
         ws.onerror = () => {
-          if (!disposed) setStatus("error");
+          if (!disposed) {
+            connectionFailed = true;
+            clearTimeout(watchdog);
+            setStatus("error");
+            setErr("The terminal connection failed. Check WebSocket forwarding and that the proxy preserves the public Host or sets X-Forwarded-Host, then reconnect.");
+          }
         };
         term.onData((d) => {
           if (ws && ws.readyState === 1) ws.send(d);
         });
       } catch (e) {
         if (!disposed) {
+          connectionFailed = true;
+          clearTimeout(watchdog);
           setStatus("error");
           setErr(String(e));
         }
@@ -276,6 +288,12 @@ export function Terminal({
           </button>
         )}
       </div>
+      {bare && started && (
+        <div role="status" className="shrink-0 border-b border-[var(--color-line)] px-3 py-1 text-xs text-[var(--color-fg-mut)]">
+          Shell: {statusLabel}. {status === "connecting" ? "Waiting for the terminal connection…" : status === "closed" || status === "error" ? "Choose Reconnect to start a new session." : "Commands run on this VM."}
+        </div>
+      )}
+      {err && <div role="alert" className="shrink-0 px-3 py-2 text-xs text-red-400">{err}</div>}
       {!started ? (
         <div className="m-auto flex flex-col items-center gap-3 px-6 text-center">
           <div className="flex h-12 w-12 items-center justify-center rounded-xl border border-[var(--color-line-2)] bg-[var(--color-panel)] text-[var(--color-kai-bright)]">
@@ -294,7 +312,6 @@ export function Terminal({
             ref={hostRef}
             className="h-full w-full bg-[var(--color-term-bg)]"
           />
-          {err && <div className="px-1 py-2 text-xs text-red-400">{err}</div>}
         </div>
       )}
     </div>

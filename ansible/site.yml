@@ -17,7 +17,7 @@
           - k3s_version | length > 0
           - helm_version | length > 0
           - node_major | length > 0
-        fail_msg: Run scripts/setup.sh so the shared defaults and overrides are loaded.
+        fail_msg: Run scripts/brev-setup.sh so the shared defaults and overrides are loaded.
       tags: [always]
   roles:
     - {role: 00-host, tags: [host]}
@@ -27,3 +27,4 @@
     - {role: 04-platform, tags: [platform, networking]}
     - {role: 05-simulation, tags: [simulation, kwok]}
     - {role: 06-workshop, tags: [workshop]}
+    - {role: 07-runai, tags: [runai]}

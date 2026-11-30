@@ -534,7 +534,7 @@ spec:
 
 Return to the **Workloads** table, filter to research, and open **jobset-sample**. Inspect its reported status, resource request, and structure. Identify the leader and worker roles beneath the root workload. If submission reports an unknown or unready type, return to Karta readiness checks.
 
-The example needs three allocatable GPUs and sufficient research entitlement to run all Pods concurrently. This workshop has simulated GPU capacity alongside its real GPU; inspect placement below. On simulated nodes, a Running phase demonstrates scheduling metadata, not actual GPU computation. Pending is a valid observation if quota, node fit, or group constraints prevent admission.
+The example needs three allocatable GPUs and sufficient research entitlement to run all Pods concurrently. This workshop has simulated GPU capacity, plus physical GPU capacity when available; inspect placement below. On simulated nodes, a Running phase demonstrates scheduling metadata, not actual GPU computation. Pending is a valid observation if quota, node fit, or group constraints prevent admission.
 
 ## Connect structure to scheduling
 

@@ -31,7 +31,7 @@ export const CURRICULUM: Part[] = [
         slug: "orientation",
         title: "Your AI factory lab",
         blurb:
-          "Discover NVIDIA Run:ai, explore the lab architecture, and inspect the GPU and Kubernetes nodes.",
+          "Identify the physical VM and simulated fleet, check node readiness, and understand GPU capacity before installation.",
         minutes: 5,
         hasLab: true,
         optional: false,

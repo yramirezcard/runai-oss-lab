@@ -1,39 +1,76 @@
 ## Know your environment
 
-This workshop combines a physical GPU for real execution with a simulated fleet for scheduling experiments. The diagram shows where each application and node lives, which ports you use, and how the real and simulated resources differ.
+This lesson checks the lab that bootstrap prepared for you. You will identify the Kubernetes nodes, distinguish physical compute from simulated capacity, and see what changes after Run:ai installation. The commands in this lesson only read information.
+
+Your lab has **one physical VM and three simulated Kubernetes nodes**. The VM can be CPU-only or have NVIDIA GPUs. It runs K3s, the workshop website, and the real platform services. The simulated nodes give you a larger fleet to explore scheduling without needing more hardware.
 
 <LabArchitecture />
 
-## Inspect your physical GPU
+## Open your lab shell
 
-Use **Run in shell** below to inspect the real GPU that the cluster has access to. It opens the lab shell in the bottom drawer. You can also choose **Show lab shell** and enter the command yourself.
+Choose **Run in shell** on a command block to open the shell drawer and run that command. You can also choose **Show lab shell** to type commands yourself. This is a real Bash session on your workshop VM, using its lab kubeconfig.
 
-```bash
-nvidia-smi
-```
-
-Look for the kind of GPU, its total device memory, the host driver version, and the CUDA compatibility reported by the driver.
-
-## Inspect the Kubernetes nodes
-
-Use **Run in shell** below to explore the node names, their real/simulated labels, and advertised GPU capacity. The command runs in the lab shell; drag the drawer’s top edge to resize it.
+Check which Kubernetes context the shell is using.
 
 ```bash
-kubectl get nodes -o custom-columns=NAME:.metadata.name,COMPUTE:'.metadata.labels.workshop\.runai\.dev/compute',GPU:'.status.allocatable.nvidia\.com/gpu'
+kubectl config current-context
 ```
 
-You should see **four nodes**: one labeled `real` and three labeled `simulated`.
+The context name is commonly `default` on this K3s lab. It identifies a kubeconfig entry; it does not mean you are using the Kubernetes `default` namespace for every exercise. Hiding the drawer preserves the session. **Reconnect** starts a fresh shell; **Close shell** ends it.
 
-<Callout type="note" title="An empty GPU column is expected before installation">
-Before installation, GPU allocatable may be empty.
+## Check that the nodes are ready
 
-The real GPU Operator is a prerequisite installed by the Run:ai installer during platform preparation.
+List the cluster nodes before inspecting their GPU capacity. The request timeout makes a connection problem return an error instead of leaving the command waiting indefinitely.
 
-The fake-gpu-operator is activated afterwards so it can reuse the real operator’s CRDs without taking ownership of the physical GPU stack. After activation, each simulated node should advertise three GPUs, for nine simulated GPUs in total.
+```bash
+kubectl --request-timeout=15s get nodes
+```
+
+Expect **four Ready nodes**: your VM and `simulated-gpu-1`, `simulated-gpu-2`, and `simulated-gpu-3`. The VM runs K3s; the simulated nodes report a KWOK version. A node being Ready means Kubernetes considers it available for its role. On a simulated node, it does not mean that real containers can execute.
+
+## Read the compute labels and GPU capacity
+
+Show each node's compute label and the GPU capacity it advertises to Kubernetes. Copy the whole command as written; the backslashes escape dots in Kubernetes label and resource names.
+
+```bash
+kubectl --request-timeout=15s get nodes -o 'custom-columns=NAME:.metadata.name,COMPUTE:.metadata.labels.workshop\.runai\.dev/compute,GPU:.status.allocatable.nvidia\.com/gpu'
+```
+
+| Node | COMPUTE | What it does | Expected GPU column |
+| --- | --- | --- | --- |
+| Your physical VM | `real` | Executes platform services and real workloads | `<none>` on CPU-only VMs; physical GPU count after GPU Operator is ready on GPU VMs |
+| `simulated-gpu-1` | `simulated` | Simulates node and workload status | `<none>` before simulator activation, then `3` |
+| `simulated-gpu-2` | `simulated` | Simulates node and workload status | `<none>` before simulator activation, then `3` |
+| `simulated-gpu-3` | `simulated` | Simulates node and workload status | `<none>` before simulator activation, then `3` |
+
+<Callout type="note" title="No GPU capacity yet is a valid starting point">
+Immediately after bootstrap, all four GPU entries can be `<none>`. This means the resource has not been advertised, rather than that the command failed.
+
+The next lesson installs Run:ai and GPU Operator. The VM owner then runs the simulator activation helper from the prepared workspace. That provides **nine simulated GPUs** on both CPU-only and GPU VMs. GPU Operator installs the driver and Container Toolkit on detected physical NVIDIA GPU nodes.
 </Callout>
 
-<Callout type="note" title="Capacity is different from execution">
-Allocatable GPUs describe scheduling capacity. They do not report current GPU usage. A KWOK pod marked Running has not executed a container; nine simulated GPUs add no physical VRAM. The GPU Fractioning Operator chapter explains why real CUDA allocation evidence is needed to establish memory enforcement.
-</Callout>
+The label `real` identifies the physical VM even when it has no GPU. Simulated nodes remain separate from real services through placement rules and a scheduling taint.
 
-[Run:ai documentation](https://docs.nvidia.com/run-ai/self-hosted/documentation/home) · [Open-source platform and modules](https://developer.nvidia.com/blog/nvidia-runai-is-now-open-source-as-part-of-nvidia-dsx-ai-factory-platform/)
+## Optional: inspect physical GPUs after installation
+
+Return to this check after Run:ai and GPU Operator installation if your VM has NVIDIA GPUs. It lists nodes discovered as having physical GPUs, together with the reported product, driver version, and device memory in MiB.
+
+```bash
+kubectl --request-timeout=15s get nodes -l nvidia.com/gpu.present=true -o 'custom-columns=NAME:.metadata.name,GPU:.metadata.labels.nvidia\.com/gpu\.product,DRIVER:.metadata.labels.nvidia\.com/cuda\.driver-version\.full,MEMORY_MIB:.metadata.labels.nvidia\.com/gpu\.memory'
+```
+
+On a CPU-only VM, **No resources found** or an empty table is expected. Before the operator is ready, labels can also be absent on a GPU VM. Host `nvidia-smi` is not a prerequisite: with a containerized driver, run it inside the operator's driver Pod when you need live device or process information.
+
+## If a command appears to do nothing
+
+Wait for the shell prompt and check that the drawer is visible. If the shell is disconnected, choose **Reconnect**, then run the command again. Press **Ctrl+C** to interrupt a command that is already waiting; the node queries above should complete or report an error within their request timeout.
+
+If you see node rows with `<none>` in the GPU column, the command worked. If you see a kubeconfig, connection, or permission error, keep that error for troubleshooting. A K3s warning about reading `/etc/rancher/k3s/config.yaml` can appear even when the learner kubeconfig works; node rows below it confirm the query succeeded.
+
+## What this lab can demonstrate
+
+**Allocatable GPU capacity describes scheduling resources, not GPU utilization.** A KWOK Pod marked Running has not executed a container. Nine simulated GPUs add no physical VRAM, CUDA execution, or throughput.
+
+CPU-only learners can explore platform configuration, governance, KAI/KRM, and Workload Map scheduling. Read the physical GPU fractioning walkthroughs, but skip CUDA execution, GPU memory enforcement, and the fractional JobSet submission that targets the physical GPU. On a GPU VM, those exercises require a compatible GPU stack and available physical capacity.
+
+Continue to **Installation and Configuration** once you can identify the physical VM and the three simulated nodes.

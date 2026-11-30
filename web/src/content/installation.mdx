@@ -78,7 +78,6 @@ controlPlane:
     certPath: cp-cert.pem
     keyPath: cp-key.pem
     caChainPath: ca.crt
-    generateSelfSigned: true
   customHelmValues:
     supportEntitled: false
     telemetryService.enabled: false
@@ -93,7 +92,7 @@ controlPlane:
 
 - The `tls` block identifies the control plane certificate, matching private key, and issuing CA chain. 
 
-- `generateSelfSigned` enables lab certificate generation
+- Bootstrap has already generated the lab certificates. `generateSelfSigned` is supported only in the top-level `tls` defaults, so it is omitted from these component-specific blocks.
 
 - `customHelmValues` passes chart-specific settings.
 
@@ -115,7 +114,6 @@ cluster:
     certPath: cluster-cert.pem
     keyPath: cluster-key.pem
     caChainPath: ca.crt
-    generateSelfSigned: true
   inference:
     wildcardDomain: "*.runai.brev.cloud"
   customHelmValues:
@@ -172,8 +170,19 @@ prerequisites:
     mode: install
     version: "v26.7.1"
     customHelmValues:
-      driver.enabled: false
-      toolkit.enabled: false
+      driver.enabled: true
+      driver.version: "615.71.09"
+      driver.kernelModuleType: open
+      toolkit.enabled: true
+      toolkit.env:
+        - name: CONTAINERD_CONFIG
+          value: /var/lib/rancher/k3s/agent/etc/containerd/config.toml
+        - name: CONTAINERD_SOCKET
+          value: /run/k3s/containerd/containerd.sock
+        - name: RUNTIME_CONFIG_SOURCE
+          value: "command,file"
+        - name: RUNTIME_DROP_IN_CONFIG
+          value: /var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.d/99-nvidia.toml
       cdi.enabled: true
       cdi.nriPluginEnabled: false
   prometheus:
@@ -185,9 +194,9 @@ prerequisites:
 </div>
 <div className="space-y-4">
 
-- The installer installs the real GPU Operator and Prometheus. The host already provides the NVIDIA driver and Container Toolkit, so their installers are disabled.
+- The installer installs GPU Operator and Prometheus on both CPU-only and GPU VMs. GPU Operator installs the driver and Container Toolkit on detected NVIDIA GPU nodes. CPU-only hosts need neither; fake GPU Operator supplies simulated capacity after activation.
 
-- The lab requires driver r615 or newer, toolkit 1.20.1 or newer, and a working NVIDIA runtime. CDI is enabled; the GPU Operator’s CDI NRI plugin is disabled for GPU fractioning. Containerd’s own NRI support is enabled separately during bootstrap.
+- Real GPU fractioning requires driver r615 or newer and toolkit 1.20.1 or newer. The driver is pinned explicitly because the GPU Operator default is older. K3s starts with `runc`; GPU Pods can select `runtimeClassName: nvidia` once the operator has configured the runtime. The toolkit drop-in uses K3s’s persistent imports directory. CDI is enabled; the GPU Operator’s CDI NRI plugin is disabled for GPU fractioning. Containerd’s own NRI support is enabled separately during bootstrap.
 
 - The GPU Operator version is pinned. The empty Prometheus version delegates selection to the installer.
 

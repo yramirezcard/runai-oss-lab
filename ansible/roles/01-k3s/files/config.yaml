@@ -1,5 +1,5 @@
 disable:
   - traefik
-default-runtime: nvidia
+# Bootstrap must work before GPU Operator installs any NVIDIA runtime.
 kubelet-arg:
   - max-pods=250

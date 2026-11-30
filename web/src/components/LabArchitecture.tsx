@@ -11,7 +11,7 @@ import {
 export function LabArchitecture() {
   return (
     <figure
-      aria-label="Workshop architecture: one real H100 node and three simulated Kubernetes nodes"
+      aria-label="Workshop architecture: one physical CPU or GPU node and three simulated Kubernetes nodes"
       className="not-prose my-7 overflow-hidden rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg-2)] p-4 sm:p-6"
     >
       <figcaption className="mb-5">
@@ -108,15 +108,15 @@ export function LabArchitecture() {
                   size={22}
                   className="text-[var(--color-kai-bright)]"
                 />
-                1 real H100 node
+                1 physical VM node
               </div>
               <div className="mt-2 text-sm font-semibold text-[var(--color-kai-bright)]">
-                1 physical GPU · real execution
+                CPU-only or NVIDIA GPU · real execution
               </div>
               <p className="mb-0 mt-2 text-xs leading-relaxed text-[var(--color-fg-dim)]">
                 Hosts the Kubernetes control plane and all real services. After
-                installation, Run:ai services and CUDA memory-fraction workloads
-                execute here.
+                installation, Run:ai services execute here. CUDA memory-fraction
+                workloads require an optional physical GPU.
               </p>
             </div>
             <div className="rounded-lg border border-dashed border-[var(--color-line-2)] bg-[var(--color-panel)] p-4">

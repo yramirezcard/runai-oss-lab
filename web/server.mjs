@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { existsSync } from "node:fs";
 import next from "next";
 import { WebSocketServer } from "ws";
+import { hasMatchingOrigin } from "./lib/request-origin.mjs";
 const dev = process.env.NODE_ENV !== "production";
 const host = process.env.HOST || "127.0.0.1";
 const port = Number(process.env.PORT || 3000);
@@ -11,15 +12,6 @@ const cwd =
   (existsSync(provisioned) ? provisioned : process.cwd() + "/..");
 const kubeconfig = process.env.LAB_KUBECONFIG || `${cwd}/kubeconfig`;
 const max = Number(process.env.LAB_MAX_SESSIONS || 4);
-const allowed = new Set(
-  (
-    process.env.WORKSHOP_ALLOWED_ORIGINS ||
-    `http://localhost:${port},http://127.0.0.1:${port}`
-  )
-    .split(",")
-    .filter(Boolean)
-    .map((x) => new URL(x).origin),
-);
 const app = next({ dev, hostname: host, port });
 await app.prepare();
 const handle = app.getRequestHandler();
@@ -50,7 +42,7 @@ server.on("upgrade", async (req, socket, head) => {
     } else socket.destroy();
     return;
   }
-  if (!allowed.has(req.headers.origin)) {
+  if (!hasMatchingOrigin(req.headers)) {
     socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
     socket.destroy();
     return;

@@ -10,18 +10,13 @@ controlPlane:
     certPath: cp-cert.pem
     keyPath: cp-key.pem
     caChainPath: ca.crt
-    generateSelfSigned: true
+
   version: "3.0.26" # Workshop pin
   customHelmValues:
     # Keep platform components off simulated KWOK nodes.
-    global.affinity: &realNodeAffinity
-      nodeAffinity:
-        requiredDuringSchedulingIgnoredDuringExecution:
-          nodeSelectorTerms:
-            - matchExpressions:
-                - key: workshop.runai.dev/compute
-                  operator: In
-                  values: [real]
+    "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].key": workshop.runai.dev/compute
+    "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].operator": In
+    "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values[0]": real
     supportEntitled: false # Support-Entitled Release only
     telemetryService.enabled: false # Support-Entitled Release only
     #telemetryService.telemetryAuth.token: <SERVICE_API_KEY> # Optional
@@ -35,12 +30,14 @@ cluster:
     certPath: cluster-cert.pem
     keyPath: cluster-key.pem
     caChainPath: ca.crt
-    generateSelfSigned: true
+
   inference:
     wildcardDomain: "*.runai.brev.cloud" # Required when features.knative.mode is install
   version: "3.0.26" # Workshop pin
   customHelmValues:
-    global.affinity: *realNodeAffinity
+    "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].key": workshop.runai.dev/compute
+    "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].operator": In
+    "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values[0]": real
     # K3s CRI socket used by fractiond for retroactive enforcement.
     kai-resource-management.kai-scheduler.gpu-fractioning.fractioningAgent.criSocketPath: /run/k3s/containerd/containerd.sock
 
@@ -55,11 +52,27 @@ prerequisites:
     mode: install
     version: "v26.7.1"
     customHelmValues:
-      # Use the preinstalled host driver and NVIDIA Container Toolkit.
-      # Host prerequisites: NVIDIA runtime mode "auto" and K3s
-      # default-runtime "nvidia", driver >=615, toolkit >=1.20.1, and NRI enabled.
-      driver.enabled: false
-      toolkit.enabled: false
+      # GPU Operator discovers physical NVIDIA GPUs and installs their stack.
+      # On CPU-only hosts there are no GPU operands to install. The operator
+      # still supplies CRDs reused by the separate KWOK simulator.
+      driver.enabled: true
+      # r615 is required for real GPU memory fractioning; the chart default is older.
+      # Published Ubuntu 24.04 image documented by NVIDIA Dynamo:
+      # https://docs.nvidia.com/dynamo/many-model-serving/build-the-kai-scheduler-and-gpu-fractioning-forks
+      driver.version: "615.71.09"
+      driver.kernelModuleType: open
+      toolkit.enabled: true
+      # Indexed Helm keys: the installer serializes these through --set.
+      "toolkit.env[0].name": CONTAINERD_CONFIG
+      "toolkit.env[0].value": /var/lib/rancher/k3s/agent/etc/containerd/config.toml
+      "toolkit.env[1].name": CONTAINERD_SOCKET
+      "toolkit.env[1].value": /run/k3s/containerd/containerd.sock
+      # K3s imports this directory on every restart, preserving runtime setup.
+      "toolkit.env[2].name": RUNTIME_DROP_IN_CONFIG
+      "toolkit.env[2].value": /var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.d/99-nvidia.toml
+      # Reading containerd's default command config loses K3s's CNI paths.
+      "toolkit.env[3].name": RUNTIME_CONFIG_SOURCE
+      "toolkit.env[3].value": file=/var/lib/rancher/k3s/agent/etc/containerd/config.toml
       cdi.enabled: true
       cdi.nriPluginEnabled: false
   prometheus:

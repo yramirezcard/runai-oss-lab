@@ -96,6 +96,22 @@
         K3S_URL: ''
       changed_when: true
 
+# Ownership/version checks above must pass before changing an existing cluster.
+- name: Use the built-in K3s runtime before NVIDIA components are installed
+  become: true
+  ansible.builtin.replace:
+    path: /etc/rancher/k3s/config.yaml
+    regexp: '^default-runtime: (nvidia|runc)\n?'
+    replace: ''
+  notify: Restart workshop K3s
+
+- name: Create the persistent containerd drop-in directory
+  become: true
+  ansible.builtin.file:
+    path: /var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.d
+    state: directory
+    mode: "0755"
+
 - name: Verify the installed K3s version
   ansible.builtin.command: k3s --version
   register: actual_k3s
@@ -140,6 +156,8 @@
   ansible.builtin.command:
     argv: [kubectl, label, node, '{{ item.metadata.name }}', 'workshop.runai.dev/compute=real', 'node-role.kubernetes.io/runai-system=true', 'svccontroller.k3s.cattle.io/enablelb=true', --overwrite]
   loop: "{{ (real_nodes.stdout | from_json)['items'] }}"
+  loop_control:
+    label: "{{ item.metadata.name }}"
   when: >-
     item.metadata.labels.get('workshop.runai.dev/compute') != 'real' or
     item.metadata.labels.get('node-role.kubernetes.io/runai-system') != 'true' or
