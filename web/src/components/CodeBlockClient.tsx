@@ -47,6 +47,8 @@ export function CodeBlockClient({
     .some((l) => l.trim() !== "" && !/^\s*#/.test(l));
   const runnable = isShell && hasCommand && !isRef;
   const label = isRef ? "reference" : lang || "shell";
+  const shownLabel =
+    shellScope === DEFAULT_SHELL ? label : `${label} · ${shellTitle}`;
 
   useEffect(() => {
     if (runnable) registerShell?.({ scope: shellScope, title: shellTitle });
@@ -89,7 +91,7 @@ export function CodeBlockClient({
               display: "inline-block",
             }}
           />
-          {label}
+          {shownLabel}
         </span>
         <div className="flex gap-2">
           {runnable && (

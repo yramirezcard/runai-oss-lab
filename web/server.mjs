@@ -11,7 +11,8 @@ const cwd =
   process.env.LAB_CWD ||
   (existsSync(provisioned) ? provisioned : process.cwd() + "/..");
 const kubeconfig = process.env.LAB_KUBECONFIG || `${cwd}/kubeconfig`;
-const max = Number(process.env.LAB_MAX_SESSIONS || 4);
+// Orientation opens one shell per command. Leave headroom above that lesson.
+const max = Number(process.env.LAB_MAX_SESSIONS || 8);
 const app = next({ dev, hostname: host, port });
 await app.prepare();
 const handle = app.getRequestHandler();

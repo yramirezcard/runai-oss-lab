@@ -7,3 +7,11 @@ runai_install_poll_interval: 15
 runai_install_log_dir: "{{ lab_workspace }}/runai-installer-logs"
 runai_install_retry_count: 2
 runai_install_retry_delay: 30
+# The public installer URL requires the signed-in UI session. The same binary is
+# served inside the cluster by cli-exposer without that token.
+runai_cli_home: "{{ learner_home }}/.runai"
+runai_cli_version: "{{ lookup('env', 'RUNAI_VERSION') }}"
+runai_cli_arch_map:
+  x86_64: amd64
+  aarch64: arm64
+  arm64: arm64

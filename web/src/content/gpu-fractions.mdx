@@ -12,7 +12,7 @@ Sharing a GPU lets other workloads use that spare capacity. But placing containe
 
 <GpuFractioningArchitecture />
 
-## Memory limits and compute sharing
+## 1. Memory limits and compute sharing
 
 A **memory limit** sets how much GPU memory a container may allocate. A **compute-sharing mode** controls how workloads use the GPU's execution resources. Both modes below keep per-container memory boundaries; a memory cap does not reserve a fixed percentage of compute throughput.
 
@@ -20,14 +20,7 @@ A **memory limit** sets how much GPU memory a container may allocate. A **comput
 
 The examples use a container named **app**, with an **8 GiB request** and a **16 GiB memory cap** in both modes. The compute-mode annotation changes how compute is shared; it does not change that memory cap. Compare these reference snippets with the annotations on research's existing Pods. **sm-sharing** requires a supporting release with SM sharing enabled.
 
-## Check the real device and installed API
-
-Read the discovered physical GPU model and driver. CPU-only VMs return no matching nodes. For live device/process inspection, run `nvidia-smi` inside the operator’s driver Pod; a containerized driver does not require a host `nvidia-smi` executable.
-
-```bash
-kubectl get nodes -l nvidia.com/gpu.present=true -o custom-columns=NAME:.metadata.name,GPU:'.metadata.labels.nvidia\.com/gpu\.product',DRIVER:'.metadata.labels.nvidia\.com/cuda\.driver-version\.full'
-```
-
+## 2. Explore the installed operator
 Discover the installed API definitions.
 
 ```bash
@@ -40,7 +33,7 @@ kubectl explain gpufractioningconfigs.spec --api-version=gpu-fractioning.kai.sch
 ```
 
 
-## Find the daemons on the GPU node
+## 3. Explore the installed services
 
 Discover the controller, fractiond, and mpsd
 
@@ -48,14 +41,17 @@ Discover the controller, fractiond, and mpsd
 kubectl get deployments.apps,daemonsets.apps -A -o wide
 ```
 
-## Describe a workload that uses fractions
+Read the discovered physical GPU model and driver. CPU-only VMs return no matching nodes. For live device/process inspection, run `nvidia-smi` inside the operator’s driver Pod; a containerized driver does not require a host `nvidia-smi` executable.
 
 ```bash
-kubectl get pods -n "$(kubectl get projects.kai.resources research -o jsonpath='{.status.namespace}')" -o wide
+kubectl get nodes -l nvidia.com/gpu.present=true -o custom-columns=NAME:.metadata.name,GPU:'.metadata.labels.nvidia\.com/gpu\.product',DRIVER:'.metadata.labels.nvidia\.com/cuda\.driver-version\.full'
 ```
 
+
+## 4. Describe a workload that uses fractions
+
 ```bash
-kubectl get pods -n "$(kubectl get projects.kai.resources research -o jsonpath='{.status.namespace}')" -o custom-columns='POD:.metadata.name,CONTAINERS:.spec.containers[*].name,ANNOTATIONS:.metadata.annotations'
+kubectl get pods -n runai-research -o custom-columns='POD:.metadata.name,CONTAINERS:.spec.containers[*].name,ANNOTATIONS:.metadata.annotations'
 ```
 
 Look for per-container GPU-memory annotations.

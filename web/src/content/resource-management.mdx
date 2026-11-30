@@ -11,6 +11,8 @@ In order to manage resources, KRM provides:
 
 <KrmResources />
 
+## 1. Explore the installed operator
+
 Query the deployment that corresponds to the kai-operator
 ```bash
 kubectl get deploy -n runai krm-operator
@@ -21,13 +23,31 @@ List controllers managed by krm-operator
 kubectl get deploy -n runai -l app.kubernetes.io/managed-by=krm-operator
 ```
 
+List KRM's upstream API resources.
+
+```bash
+kubectl api-resources --api-group=kai.resources
+```
+
+Find the scheduler's shard API, which KRM uses to configure scheduling per pool.
+
+```bash
+kubectl api-resources --api-group=kai.scheduler
+```
+
+Find the Queue and PodGroup APIs used by the scheduler.
+
+```bash
+kubectl api-resources --api-group=scheduling.run.ai
+```
+
 Read KRM's configuration and conditions to find its scheduler name, configured label keys, and service status.
 
 ```bash
 kubectl get krmconfigs.kai.resources krm-config -o yaml
 ```
 
-## The object model
+## 2. The object model
 
 KRM's policy objects are **cluster scoped**. Namespaces and the workloads inside them form the namespaced part of the model.
 
@@ -52,28 +72,7 @@ Here is the vocabulary through that example:
 - Nodes not claimed by another pool enter the catch-all **default** pool. 
 - Node Pool membership comes from node labels.
 
-## Explore the resources in your installation
-
-### Discover the installed interfaces
-
-List KRM's upstream API resources before querying its object model.
-
-```bash
-kubectl api-resources --api-group=kai.resources
-```
-
-Find the scheduler's shard API, which KRM uses to configure scheduling per pool.
-
-```bash
-kubectl api-resources --api-group=kai.scheduler
-```
-
-Find the Queue and PodGroup APIs used by the scheduler.
-
-```bash
-kubectl api-resources --api-group=scheduling.run.ai
-```
-
+## 3. Explore the resources in your lab
 
 ### Node pools and nodes
 

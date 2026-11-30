@@ -16,6 +16,8 @@ The major components are:
 - **resourcereservation:** supports accounting for GPU sharing.
 
 
+## 1. Explore the installed operator
+
 Query the deployment that corresponds to the kai-operator
 ```bash
 kubectl get deploy -n runai kai-operator
@@ -37,6 +39,9 @@ Inspect the **KAI Config object**. This is the operator-managed root configurati
 kubectl get config kai-config -o yaml | sed -n '1,180p'
 ```
 
+<ConfigurationColumns>
+<div>
+
 ```yaml
 apiVersion: kai.scheduler/v1
 kind: Config
@@ -49,14 +54,20 @@ spec:
     schedulerName: runai-scheduler
     nodePoolLabelKey: kai.scheduler/node-pool
 ```
-Key values:
+
+</div>
+<div className="space-y-4">
 
 - **`namespace`**: where the operator deploys the KAI services.
 - **`replicaCount`**: global replica setting; compare it with the managed Deployments above.
 - **`schedulerName`**: the scheduler identity used by workloads.
 - **`nodePoolLabelKey`**: the label key used to distinguish scheduling pools.
 
-Read your Config's conditions and diagnostic messages without truncating the YAML.
+</div>
+</ConfigurationColumns>
+
+**Tip to Troubleshoot:**
+Read your Config's conditions and diagnostic messages to identify any issues.
 
 ```bash
 kubectl get configs.kai.scheduler kai-config -o jsonpath='{range .status.conditions[*]}{.type}{"="}{.status}{"  reason="}{.reason}{"\n"}{.message}{"\n\n"}{end}'
@@ -64,7 +75,7 @@ kubectl get configs.kai.scheduler kai-config -o jsonpath='{range .status.conditi
 
 
 
-## What happens inside a scheduling cycle?
+## 2. What happens inside a scheduling cycle?
 
 KAI evaluates five ordered actions during a scheduling cycle. It tries available capacity and better placement before recovering occupied resources. Follow the numbered path in the animation.
 
@@ -85,7 +96,7 @@ Read recent logs for hints of scheduling decisions.
 kubectl logs -n runai deploy/runai-scheduler-default --tail=200
 ```
 
-## Scheduling Queues
+## 3. Scheduling Queues
 
 Queues are KAI's central resource management primitive. They turn a raw GPU pool into policy: who is guaranteed capacity, who can burst, and which work should be considered when surplus exists.
 
@@ -94,6 +105,9 @@ Only **leaf queues** are used by workloads. Parent queues organize and divide re
 <QueueBasicDiagram />
 
 A Queue is a cluster-scoped KAI object. A leaf queue names its parent and declares the resources it can use. This **illustrative GPU-policy snapshot** follows the reference workshop; its four-GPU quota and twelve-GPU limit are not claims about your installed queue or the nine-GPU lab fleet.
+
+<ConfigurationColumns>
+<div>
 
 ```yaml
 apiVersion: scheduling.run.ai/v2
@@ -109,15 +123,24 @@ spec:
       overQuotaWeight: 2
 ```
 
-Key values:
+</div>
+<div className="space-y-4">
 
-`Quota:` Guaranteed resource allocation. With the default reclaim policy, another queue cannot reclaim resources within this guarantee. A quota of `0` gives no guarantee, so the queue relies on surplus.
-
-`Limit`  Hard ceiling on total consumption, including borrowed capacity. The scheduler cannot exceed this value even when GPUs are idle.
+- **`quota`**: guaranteed resource allocation. With the default reclaim policy, another queue cannot reclaim resources within this guarantee. A quota of `0` gives no guarantee, so the queue relies on surplus.
+- **`limit`**: hard ceiling on total consumption, including borrowed capacity. The scheduler cannot exceed this value even when GPUs are idle.
 
 The gap between quota and limit is the **burst zone**: capacity a queue may borrow while surplus exists, subject to its ancestors' limits and node availability. That borrowed allocation can be reclaimed when another queue is below its deserved share. A quota is an entitlement, not a reservation of physical GPU memory.
 
-## Priority classes: who runs inside a queue?
+</div>
+</ConfigurationColumns>
+
+
+List the queues configured in this lab.
+```bash
+kubectl get queues
+```
+
+## 4. Priority classes: who runs inside a queue?
 
 Workload priority controls ordering and preemption inside one queue.
 
@@ -136,6 +159,9 @@ KAI includes conventional priority values for common AI workload types. The impo
 
 A PriorityClass is a cluster-scoped Kubernetes object. The workload later references it by name through `spec.priorityClassName`.
 
+<ConfigurationColumns>
+<div>
+
 ```yaml
 apiVersion: scheduling.k8s.io/v1
 kind: PriorityClass
@@ -146,11 +172,15 @@ globalDefault: false
 description: "Preemptible training workload."
 ```
 
-Key values:
+</div>
+<div className="space-y-4">
 
-- `metadata.name`: the value used by Pods, Jobs, or Deployments as `priorityClassName`.
-- `value`: the numeric workload priority. In this lab, `train` uses `50`, which is below the `100` non-preemptible threshold.
-- `globalDefault`: keep this `false` so Pods must explicitly opt in to the class.
+- **`metadata.name`**: the value used by Pods, Jobs, or Deployments as `priorityClassName`.
+- **`value`**: the numeric workload priority. In this lab, `train` uses `50`, which is below the `100` non-preemptible threshold.
+- **`globalDefault`**: keep this `false` so Pods must explicitly opt in to the class.
+
+</div>
+</ConfigurationColumns>
 
 List the classes already installed in the cluster and its numeric value.
 
@@ -160,7 +190,7 @@ kubectl get priorityclass
 
 Higher workload priority affects ordering and victim eligibility within a queue.
 
-## Preemption within a queue
+## 5. Preemption within a queue
 
 Preemption is intra-queue enforcement. Once resources have reached a queue, workload priority decides which workloads run first and which already-running workloads can be evicted.
 
@@ -188,7 +218,7 @@ kubectl get pods -n runai-research -o custom-columns='NAME:.metadata.name,PRIORI
 ```
 
 
-## Reclaim between queues
+## 6. Reclaim between queues
 
 Reclaim is KAI's cross-queue resource movement mechanism. Unlike intra-queue preemption, which stays inside a single queue, reclaim moves resources **between queues**. Under the default policy, it targets preemptible resources a queue is consuming **beyond its guaranteed quota**; in-quota resources are protected.
 
@@ -209,12 +239,51 @@ KAI enforces all four conditions simultaneously before selecting a reclaim victi
 
 ### Reclaim strategies
 
-**Fair Share Reclaim** lets a workload from a queue that is **below fair-share** evict workloads from a queue that has **exceeded fair-share**. This strategy keeps the cluster close to the fair-share values computed from quota, active demand, hierarchy, priority, and weight.
+Both strategies move preemptible resources between queues. They differ in the line the victim queue has crossed.
 
-Use this mental model when a queue has already received its guaranteed quota, but another queue is still entitled to more according to fair-share. The victim is not chosen just because it is busy; it is eligible because it is above the share it currently deserves.
+<ConfigurationColumns>
+<div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-panel)] p-5" style={{ borderLeft: "3px solid var(--color-kai)" }}>
 
+<p className="text-xs font-semibold uppercase tracking-wider text-[var(--color-kai-bright)]">Fair Share Reclaim</p>
 
-**Quota Reclaim** lets a workload from a queue that is **below quota** evict workloads from a queue that has **exceeded quota**. This protects each queue's guaranteed floor before the scheduler worries about more subtle fair-share balancing.
+<div className="mt-4 grid gap-2 text-sm">
+  <div className="rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2">
+    <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-fg-mut)]">Requester</div>
+    <div className="font-medium text-[var(--color-fg)]">Below fair-share</div>
+  </div>
+  <div className="px-1 text-xs text-[var(--color-fg-mut)]">can evict a workload from</div>
+  <div className="rounded-lg border border-dashed border-[var(--color-line-2)] bg-[var(--color-bg)] px-3 py-2">
+    <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-fg-mut)]">Victim queue</div>
+    <div className="font-medium text-[var(--color-fg)]">Above fair-share</div>
+  </div>
+</div>
+
+- Fair-share is computed from quota, active demand, hierarchy, priority, and weight.
+- Use it when a queue already holds its guaranteed quota, while another queue is still entitled to more.
+- The victim is eligible because it is above the share it currently deserves, not because it is busy.
+
+</div>
+<div className="rounded-xl border border-[var(--color-line)] bg-[var(--color-panel)] p-5" style={{ borderLeft: "3px solid #f59e0b" }}>
+
+<p className="text-xs font-semibold uppercase tracking-wider" style={{ color: "#f59e0b" }}>Quota Reclaim</p>
+
+<div className="mt-4 grid gap-2 text-sm">
+  <div className="rounded-lg border border-[var(--color-line)] bg-[var(--color-bg)] px-3 py-2">
+    <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-fg-mut)]">Requester</div>
+    <div className="font-medium text-[var(--color-fg)]">Below quota</div>
+  </div>
+  <div className="px-1 text-xs text-[var(--color-fg-mut)]">can evict a workload from</div>
+  <div className="rounded-lg border border-dashed border-[var(--color-line-2)] bg-[var(--color-bg)] px-3 py-2">
+    <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-fg-mut)]">Victim queue</div>
+    <div className="font-medium text-[var(--color-fg)]">Above quota</div>
+  </div>
+</div>
+
+- Protects each queue's guaranteed floor.
+- This check comes before the scheduler balances the finer fair-share differences.
+
+</div>
+</ConfigurationColumns>
 
 Compare current requested and allocated GPU totals with queue guarantees.
 
@@ -223,7 +292,7 @@ kubectl get queues.scheduling.run.ai \
   -o custom-columns='NAME:.metadata.name,PARENT:.spec.parentQueue,QUOTA:.spec.resources.gpu.quota,REQUESTED-GPU-MEMORY:.status.requested.run\.ai/gpu\.memory,ALLOCATED-GPU:.status.allocated.nvidia\.com/gpu,NON-PREEMPTIBLE-GPU:.status.allocatedNonPreemptible.nvidia\.com/gpu'
 ```
 
-## PodGroups & Gang Scheduling
+## 7. PodGroups & Gang Scheduling
 
 Distributed AI workloads often need several Pods to start together. If one worker starts without the others, it may waste capacity waiting for peers, block distributed initialization, or fail training. Gang scheduling gives KAI a larger scheduling unit than a single Pod.
 

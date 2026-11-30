@@ -1,5 +1,12 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 import createMDX from "@next/mdx";
+
+// A path string stays serializable for Turbopack. The MDX loader imports it.
+const remarkShellTitle = path.join(
+  process.cwd(),
+  "src/mdx/remark-shell-title.mjs",
+);
 
 const nextConfig: NextConfig = {
   pageExtensions: ["ts", "tsx", "mdx"],
@@ -10,7 +17,7 @@ const nextConfig: NextConfig = {
 
 const withMDX = createMDX({
   options: {
-    remarkPlugins: ["remark-gfm"],
+    remarkPlugins: ["remark-gfm", remarkShellTitle],
     rehypePlugins: ["rehype-slug"],
   },
 });

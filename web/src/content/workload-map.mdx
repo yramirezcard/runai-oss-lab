@@ -4,7 +4,7 @@ A researcher can submit a training Job today and a distributed inference workloa
 
 <WorkloadMapContract />
 
-## Where Workload Map fits
+## 1. Where Workload Map fits
 
 - `KRM` provides the team, queue, and placement context.
 - `Workload Map` describes what makes up a workload.
@@ -14,7 +14,7 @@ A researcher can submit a training Job today and a distributed inference workloa
 
 A **Karta describes a workload type**, such as Job or LeaderWorkerSet. It is shared across workloads of that type; it is not a separate object created for every research job. The workload's own controller still creates and manages its Pods.
 
-## Discover the installed definition API
+## 2. Discover the installed definition API
 
 Run:ai, KAI Scheduler, KRM, and Workload Map are installed. First inspect the existing LWS definition. Then register JobSet, install its controller, and submit a workload through Run:ai.
 
@@ -23,7 +23,7 @@ kubectl api-resources --api-group=run.ai
 kubectl get kartas.run.ai
 ```
 
-## Read an existing Karta
+## 3. Read an existing Karta
 
 Use **krt-v1-leaderworkerset-x-k8s-io-leaderworkerset**, the lab's installed Karta for LeaderWorkerSet (LWS). The following queries isolate the [core concepts](https://github.com/dsx-ai-factory/workload-map/blob/main/docs/about/core-concepts.mdx) instead of printing the whole object. `jq` here reads the Karta JSON; the path strings it prints describe how a consumer reads workloads or Pods.
 
@@ -139,7 +139,7 @@ kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset \
 
 <WorkloadMapTree />
 
-## Defining a Karta
+## 4. Defining a Karta
 
 ### Check the starting state
 
@@ -473,7 +473,7 @@ kubectl get kartas.run.ai jobset-x-k8s-io-jobset-v1alpha2 \
 
 Inspect conditions, reasons, and messages; the definition must be ready to use, not merely present. If the object has a platform-generated name instead, locate the JobSet row in the first listing and use that name in the status query. Controller installation and definition reconciliation can take time. If the controller is not ready, inspect its Pods and events in `jobset-system` before continuing.
 
-## Submit a JobSet through Run:ai
+## 5. Submit a JobSet through Run:ai
 
 Open the UI and follow the documented [YAML submission workflow](https://docs.nvidia.com/run-ai/self-hosted/v3.0/documentation/workloads-in-nvidia-run-ai/submit-via-yaml#creating-a-new-workload).
 
@@ -536,7 +536,7 @@ Return to the **Workloads** table, filter to research, and open **jobset-sample*
 
 The example needs three allocatable GPUs and sufficient research entitlement to run all Pods concurrently. This workshop has simulated GPU capacity, plus physical GPU capacity when available; inspect placement below. On simulated nodes, a Running phase demonstrates scheduling metadata, not actual GPU computation. Pending is a valid observation if quota, node fit, or group constraints prevent admission.
 
-## Connect structure to scheduling
+## 6. Connect structure to scheduling
 
 Use the JobSet you just submitted, rather than unrelated research workloads.
 
@@ -586,7 +586,7 @@ kubectl get pods -n runai-research -l jobset.sigs.k8s.io/jobset-name=jobset-samp
 kubectl get nodes -L workshop.runai.dev/compute
 ```
 
-## Debug the sample
+## 7. Debug the sample
 
 Start with JobSet conditions and its Pods, then read namespace events to distinguish controller failures from scheduler waiting:
 

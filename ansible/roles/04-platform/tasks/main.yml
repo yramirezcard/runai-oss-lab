@@ -17,6 +17,23 @@
     chdir: "{{ lab_workspace }}"
   changed_when: true
 
+# ca.crt is produced on the VM by networking.sh. remote_src reads that file
+# rather than a copy shipped with the role.
+- name: Trust the lab CA on the VM
+  become: true
+  ansible.builtin.copy:
+    src: "{{ lab_workspace }}/ca.crt"
+    dest: /usr/local/share/ca-certificates/runai-lab-local-ca.crt
+    remote_src: true
+    mode: "0644"
+  register: lab_ca
+
+- name: Refresh the system CA bundle
+  become: true
+  ansible.builtin.command:
+    argv: [update-ca-certificates]
+  when: lab_ca is changed
+
 - name: Configure VM and in-cluster Runai DNS
   ansible.builtin.command:
     argv: [bash, '{{ repo_root }}/scripts/in-cluster-dns.sh', --domain, '{{ runai_domain }}']

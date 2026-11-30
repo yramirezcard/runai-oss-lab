@@ -11,7 +11,7 @@ import {
 export function LabArchitecture() {
   return (
     <figure
-      aria-label="Workshop architecture: one physical CPU or GPU node and three simulated Kubernetes nodes"
+      aria-label="Workshop architecture: one physical GPU node and three KWOK nodes with simulated GPUs"
       className="not-prose my-7 overflow-hidden rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg-2)] p-4 sm:p-6"
     >
       <figcaption className="mb-5">
@@ -108,15 +108,14 @@ export function LabArchitecture() {
                   size={22}
                   className="text-[var(--color-kai-bright)]"
                 />
-                1 physical VM node
+                1 physical GPU node
               </div>
               <div className="mt-2 text-sm font-semibold text-[var(--color-kai-bright)]">
-                CPU-only or NVIDIA GPU · real execution
+                Real NVIDIA GPU
               </div>
               <p className="mb-0 mt-2 text-xs leading-relaxed text-[var(--color-fg-dim)]">
-                Hosts the Kubernetes control plane and all real services. After
-                installation, Run:ai services execute here. CUDA memory-fraction
-                workloads require an optional physical GPU.
+                Runs K3s and the platform services. GPU Fractioning Operator is
+                demonstrated on this physical GPU.
               </p>
             </div>
             <div className="rounded-lg border border-dashed border-[var(--color-line-2)] bg-[var(--color-panel)] p-4">
@@ -138,24 +137,23 @@ export function LabArchitecture() {
                       KWOK {n}
                     </div>
                     <div className="mt-1 text-xs font-semibold text-[var(--color-fg)]">
-                      3 fake GPUs
+                      3 simulated GPUs
                     </div>
                   </div>
                 ))}
               </div>
               <p className="mb-0 mt-2 text-xs leading-relaxed text-[var(--color-fg-dim)]">
-                9 simulated GPUs supplied by fake-gpu-operator after activation.
-                Used for placement, queues, and gang scheduling; no containers
-                or CUDA execute on these nodes.
+                KWOK supplies these nodes. fake-gpu-operator simulates three
+                GPUs on each one. The scheduler can place work here; containers
+                and CUDA stay on the physical GPU node.
               </p>
             </div>
           </div>
         </div>
       </div>
       <p className="mb-0 mt-4 text-xs leading-relaxed text-[var(--color-fg-mut)]">
-        Physical and simulated GPU capacity stay separate. A synthetic Running
-        status is scheduling evidence, not proof that code ran or that GPU
-        memory was used.
+        GPU Fractioning Operator uses the physical GPU. Simulated GPUs are
+        capacity the scheduler can see on the KWOK nodes.
       </p>
     </figure>
   );

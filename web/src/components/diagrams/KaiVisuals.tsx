@@ -133,7 +133,7 @@ function Frame({
   }, [paused]);
   return (
     <ArrowContext.Provider value={arrowId}>
-    <figure data-paused={paused} className="my-6 overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-bg-2)]">
+    <figure data-paused={paused} className="my-2! overflow-hidden rounded-lg border border-[var(--color-line)] bg-[var(--color-bg-2)]">
       <style>{`figure[data-paused="true"] svg * { animation-play-state: paused !important; }`}</style>
       <div className="overflow-x-auto">
       <svg ref={svg} className="min-w-[760px]" viewBox={`0 0 900 ${h}`} width="100%" role="img" aria-label={title}>
@@ -152,12 +152,13 @@ function Frame({
         </defs>
       </svg>
       </div>
-      <figcaption className="not-prose flex items-center justify-between gap-4 border-t border-[var(--color-line)] px-4 py-2 text-xs text-[var(--color-fg-mut)]">
-        <span>Conceptual example · compare with the live objects below</span>
-        {animated && <button type="button" aria-pressed={paused} onClick={() => setPaused(!paused)} className="shrink-0 rounded border border-[var(--color-line-2)] px-3 py-1 text-[var(--color-fg)]">
-          {paused ? "Play animation" : "Pause animation"}
-        </button>}
-      </figcaption>
+      {animated && (
+        <figcaption className="not-prose flex justify-end border-t border-[var(--color-line)] px-3 py-1">
+          <button type="button" aria-pressed={paused} onClick={() => setPaused(!paused)} className="shrink-0 rounded border border-[var(--color-line-2)] px-3 py-1 text-xs text-[var(--color-fg)]">
+            {paused ? "Play animation" : "Pause animation"}
+          </button>
+        </figcaption>
+      )}
     </figure>
     </ArrowContext.Provider>
   );

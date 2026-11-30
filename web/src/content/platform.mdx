@@ -1,18 +1,18 @@
 **NVIDIA Run:ai** provides a consistent way to run development, training, and inference workloads across Kubernetes environments—on-premises, in the cloud, or across hybrid infrastructure. It combines GPU scheduling, resource management, workload orchestration, governance, and observability to help organizations share GPU resources efficiently across teams and clusters.
 
-## Built on the projects you explored
+## 1. Built on the projects you explored
 
 Run:ai uses the **four open-source projects explored in the previous lessons** as building blocks: KRM organizes resource entitlements, Workload Map describes workload structure, KAI Scheduler makes placement decisions, and GPU Fractioning Operator enforces GPU-memory boundaries. Run:ai brings these capabilities together through its control plane and cluster services, exposing them through a shared UI, CLI, and API.
 
 <RunaiModuleConnections />
 
-## What Run:ai adds around the modules
+## 2. What Run:ai adds around the modules
 
 The platform adds the services teams need to manage access, govern submissions, reuse workload configuration, and understand resource consumption across connected clusters.
 
 <RunaiPlatformCapabilities />
 
-## Prepare the UI and CLI
+## 3. Prepare the UI and CLI
 
 Start with the connected Run:ai installation from the installation lesson and your existing platform account. Use the existing lab project. Most steps inspect configuration; the workload-management tutorial creates one small JobSet through the UI and includes steps to stop and delete it. Administrator views require the corresponding permissions.
 
@@ -21,6 +21,15 @@ Start with the connected Run:ai installation from the installation lesson and yo
 The researcher CLI is a separate binary from `runai-installer`. In the UI, open **Help (?) → Researcher Command Line Interface**, choose the lab cluster and the operating system of the terminal where you will run it, then follow the displayed installation instructions. The platform supplies its matching CLI and connection settings.
 
 For the embedded Brev terminal, choose Linux. For a terminal on your own computer, choose that computer's operating system. Use that same terminal for the commands below.
+
+The control plane certificate is signed by this lab's local CA, `ca.crt`, in the workshop workspace. That issuer is not in the VM trust store, so the UI installer command fails with `SSL certificate problem: unable to get local issuer certificate`. Trust the lab CA once in the embedded terminal, then run the Linux installer command from the UI:
+
+```bash
+sudo cp "$HOME/runai-oss-labs/ca.crt" /usr/local/share/ca-certificates/runai-lab-local-ca.crt
+sudo update-ca-certificates
+```
+
+A terminal on your own computer needs the same CA before its installer command can verify `runai.brev.cloud`. Copy `ca.crt` from the VM and add it to that computer's trust store.
 
 Verify the installed researcher CLI:
 
@@ -52,7 +61,7 @@ List connected clusters visible to that identity:
 runai cluster list
 ```
 
-## Identity and access: who may use a project?
+## 4. Identity and access: who may use a project?
 
 **Authentication** establishes who you are. **Authorization** decides what you may see or do. Run:ai supports local users, SSO through SAML, OIDC, or OpenShift, and programmatic service-account access. An access rule connects **subject → role → scope**. A project quota answers how much capacity the project may use; an access rule answers who may use or administer it.
 
@@ -82,7 +91,7 @@ runai project list --yaml
 
 [Authentication and authorization](https://docs.nvidia.com/run-ai/self-hosted/documentation/platform-management/authentication/overview) · [Access rules](https://docs.nvidia.com/run-ai/self-hosted/v3.0/documentation/platform-management/authentication/access-rules)
 
-## Policies and rules: what may a workload request?
+## 5. Policies and rules: what may a workload request?
 
 Run:ai workload policies govern submission fields. They can suggest defaults, enforce constraints, and impose assets at organizational scopes. Scheduling rules add restrictions such as workload duration, idle-GPU time, and node affinity. These differ from a queue quota: a quota describes a team's capacity entitlement; a workload policy constrains an individual submission.
 
@@ -124,7 +133,7 @@ In this release, **native workload policies are stored and enforced in the contr
 
 [Policies and rules](https://docs.nvidia.com/run-ai/self-hosted/documentation/platform-management/policies/policies-and-rules) · [Native workload policies](https://github.com/dsx-ai-factory/run-ai/blob/3.0.26/docs/platform-management/policies/native-workload-policies.md) · [Scheduling rules](https://github.com/dsx-ai-factory/run-ai/blob/3.0.26/docs/platform-management/policies/scheduling-rules.md)
 
-## Workload management: connect the four modules
+## 6. Workload management: connect the four modules
 
 ### Scenario: inspect a small distributed workload
 
@@ -296,7 +305,7 @@ You have followed one workload through **KRM's project entitlement → Workload 
 
 [Submit via YAML](https://github.com/dsx-ai-factory/run-ai/blob/3.0.26/docs/workloads-in-nvidia-run-ai/submit-via-yaml.md) · [Workload details and Structure view](https://github.com/dsx-ai-factory/run-ai/blob/3.0.26/docs/workloads-in-nvidia-run-ai/workloads.md) · [Project pool quotas](https://github.com/dsx-ai-factory/run-ai/blob/3.0.26/docs/platform-management/aiinitiatives/organization/projects.md) · [GPU memory fractions](https://github.com/dsx-ai-factory/run-ai/blob/3.0.26/docs/platform-management/runai-scheduler/resource-optimization/memory-fractions.md)
 
-## Reporting: how was capacity consumed?
+## 7. Reporting: how was capacity consumed?
 
 Run:ai adds historical consumption reporting by organizational unit around the modules' scheduling and runtime signals. Reports cover GPU, CPU, and CPU-memory consumption, with collection periods, filters, segmentation, and CSV downloads. Allocation and physical utilization describe different things: a workload may hold a GPU while doing no computation.
 
