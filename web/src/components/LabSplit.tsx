@@ -17,10 +17,10 @@ import {
   TerminalSquare,
 } from "lucide-react";
 
-// Hands-on lessons: content on top, a live lab shell docked to the BOTTOM of the viewport
-// (full content-width). The drawer height is draggable (row-resize) and remembered. Running a
-// command (Run-in-shell) or the "Show shell" button reveals it. On small screens it still docks
-// at the bottom; content gets padding so nothing is hidden behind it.
+// Hands-on lessons: content on top, one lab shell docked to the bottom of the viewport.
+// Lesson commands run in the page and keep their output under the cell. This drawer opens
+// only from the Show lab shell button. Reload and lesson changes leave it closed. The height
+// is draggable and remembered.
 export function LabSplit({ children }: { children: ReactNode }) {
   const [heightPx, setHeightPx] = useState(360); // drawer height
   const [show, setShow] = useState(false);
@@ -30,7 +30,10 @@ export function LabSplit({ children }: { children: ReactNode }) {
   const [generations, setGenerations] = useState<Record<string, number>>({});
   const dragging = useRef(false);
   const drawerId = useId();
-  const active = selected ?? shells[0]?.scope ?? DEFAULT_SHELL;
+  // A lesson whose commands run inline still needs one interactive shell for the button.
+  const sessions =
+    shells.length > 0 ? shells : [{ scope: DEFAULT_SHELL, title: "Lab shell" }];
+  const active = selected ?? sessions[0]?.scope ?? DEFAULT_SHELL;
 
   const registerShell = useCallback((shell: ShellSession) => {
     setShells((current) =>
@@ -51,29 +54,16 @@ export function LabSplit({ children }: { children: ReactNode }) {
   function setShowManual(next: boolean) {
     setShow(next);
     if (next) startShell(active);
-    try {
-      window.localStorage.setItem("runai-lab:shell-open", String(next));
-    } catch {}
   }
 
   useEffect(() => {
-    const savedShow = window.localStorage.getItem("runai-lab:shell-open");
+    try {
+      window.localStorage.removeItem("runai-lab:shell-open");
+    } catch {}
     const savedH = Number(window.localStorage.getItem("runai-lab:shell-h"));
-    if (savedShow === "true") setShow(true);
     if (Number.isFinite(savedH) && savedH >= 180 && savedH <= 900)
       setHeightPx(savedH);
   }, []);
-
-  useEffect(() => {
-    const onStart = (event: Event) => {
-      const scope =
-        (event as CustomEvent<{ scope?: string }>).detail?.scope ??
-        DEFAULT_SHELL;
-      startShell(scope);
-    };
-    window.addEventListener("runai-lab:start-shell", onStart);
-    return () => window.removeEventListener("runai-lab:start-shell", onStart);
-  }, [startShell]);
 
   useEffect(() => {
     try {
@@ -211,7 +201,7 @@ export function LabSplit({ children }: { children: ReactNode }) {
             </div>
           </div>
 
-          {shells.map((shell) => (
+          {sessions.map((shell) => (
             <div
               key={shell.scope}
               role="region"

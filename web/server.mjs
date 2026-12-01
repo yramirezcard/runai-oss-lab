@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import next from "next";
 import { WebSocketServer } from "ws";
 import { hasMatchingOrigin } from "./lib/request-origin.mjs";
+import { labCellEnv, runLabCell, validateLabCommand } from "./lib/lab-cell.mjs";
 const dev = process.env.NODE_ENV !== "production";
 const host = process.env.HOST || "127.0.0.1";
 const port = Number(process.env.PORT || 3000);
@@ -11,12 +12,12 @@ const cwd =
   process.env.LAB_CWD ||
   (existsSync(provisioned) ? provisioned : process.cwd() + "/..");
 const kubeconfig = process.env.LAB_KUBECONFIG || `${cwd}/kubeconfig`;
-// Orientation opens one shell per command. Leave headroom above that lesson.
+// Named drawer sessions still share this limit. Inline lesson cells do not.
 const max = Number(process.env.LAB_MAX_SESSIONS || 8);
 const app = next({ dev, hostname: host, port });
 await app.prepare();
 const handle = app.getRequestHandler();
-const server = createServer((req, res) => {
+const server = createServer(async (req, res) => {
   if (req.url === "/api/workshop") {
     res.writeHead(200, {
       "content-type": "application/json",
@@ -29,6 +30,17 @@ const server = createServer((req, res) => {
         mode: "personal-vm",
       }),
     );
+    return;
+  }
+  if (req.method === "POST" && req.url === "/api/lab-cell") {
+    try {
+      await handleLabCell(req, res);
+    } catch (error) {
+      console.error(error);
+      if (!res.headersSent)
+        rejectLabCell(res, 500, "The command could not be started.");
+      else if (!res.writableEnded) res.end();
+    }
     return;
   }
   handle(req, res);
@@ -140,6 +152,109 @@ server.on("upgrade", async (req, socket, head) => {
     }
   });
 });
+function visibleLabText(stream, text) {
+  if (stream !== "stderr") return text;
+  const kept = text
+    .split("\n")
+    .filter(
+      (line) =>
+        !line.includes("open /etc/rancher/k3s/config.yaml: permission denied"),
+    );
+  return kept.every((line) => line === "") ? "" : kept.join("\n");
+}
+
+function rejectLabCell(res, status, error) {
+  res.writeHead(status, {
+    "content-type": "application/json",
+    "cache-control": "no-store",
+  });
+  res.end(JSON.stringify({ error }));
+}
+
+function readRequestBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    req.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(Object.assign(new Error("too large"), { status: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+
+async function handleLabCell(req, res) {
+  if (!hasMatchingOrigin(req.headers)) {
+    rejectLabCell(res, 403, "The workshop rejected this request origin.");
+    return;
+  }
+  if (!existsSync(cwd)) {
+    rejectLabCell(
+      res,
+      503,
+      "Command output needs a provisioned lab workspace.",
+    );
+    return;
+  }
+  let body;
+  try {
+    body = await readRequestBody(req, 16_000);
+  } catch (error) {
+    rejectLabCell(
+      res,
+      error.status === 413 ? 413 : 400,
+      error.status === 413
+        ? "That command is too long to run here."
+        : "The command request could not be read.",
+    );
+    return;
+  }
+  let command = "";
+  try {
+    command = JSON.parse(body).command;
+  } catch {
+    rejectLabCell(res, 400, "The command request could not be read.");
+    return;
+  }
+  const invalid = validateLabCommand(command);
+  if (invalid) {
+    rejectLabCell(res, 400, invalid);
+    return;
+  }
+
+  res.writeHead(200, {
+    "content-type": "application/x-ndjson; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+  });
+  const controller = new AbortController();
+  res.on("close", () => {
+    if (!res.writableEnded) controller.abort();
+  });
+  const result = await runLabCell({
+    command,
+    cwd,
+    env: labCellEnv(process.env, { cwd, kubeconfig }),
+    signal: controller.signal,
+    onChunk: (stream, text) => {
+      const visible = visibleLabText(stream, text);
+      if (visible && !res.destroyed)
+        res.write(`${JSON.stringify({ stream, text: visible })}\n`);
+    },
+  });
+  if (!res.destroyed) {
+    res.end(
+      `${JSON.stringify({ done: true, exit: result.exit, truncated: result.truncated })}\n`,
+    );
+  }
+}
+
 server.on("error", (error) => {
   console.error(error);
   process.exit(1);

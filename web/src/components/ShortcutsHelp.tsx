@@ -10,7 +10,7 @@ const SHORTCUTS: { keys: string[]; label: string }[] = [
   { keys: ["Esc"], label: "Close search / dialogs" },
   { keys: ["↑", "↓"], label: "Move in search results" },
   { keys: ["↵"], label: "Open the highlighted lesson" },
-  { keys: ["▶"], label: "Run a command block in the lab shell" },
+  { keys: ["▶"], label: "Run a command cell and show its output below" },
 ];
 
 export function ShortcutsHelp() {

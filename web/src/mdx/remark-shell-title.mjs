@@ -1,5 +1,5 @@
-// ```bash shell="Session name"
-// gives that command block its own lab terminal session.
+// ```bash shell="Cluster info"
+// labels a command cell. Every shell fence runs in place.
 export default function remarkShellTitle() {
   return (tree) => {
     walk(tree);

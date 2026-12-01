@@ -9,14 +9,6 @@ function extractText(node: ReactNode): string {
   return "";
 }
 
-function shellScopeFromTitle(title: string): string {
-  const slug = title
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return `cmd-${slug || "shell"}`;
-}
-
 function getAttr(node: ReactNode, name: string): string {
   if (Array.isArray(node)) {
     for (const child of node) {
@@ -57,9 +49,7 @@ export function CodeBlock({ children }: { children?: ReactNode }) {
     <CodeBlockClient
       code={extractText(children).replace(/\n$/, "")}
       lang={getLang(children)}
-      {...(shellTitle
-        ? { shellTitle, shellScope: shellScopeFromTitle(shellTitle) }
-        : {})}
+      {...(shellTitle ? { shellTitle } : {})}
     />
   );
 }
