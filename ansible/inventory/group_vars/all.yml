@@ -2,6 +2,7 @@
 # Do not duplicate release defaults in Ansible.
 k3s_version: "{{ lookup('env', 'INSTALL_K3S_VERSION') }}"
 helm_version: "{{ lookup('env', 'HELM_VERSION') }}"
+yq_version: "{{ lookup('env', 'YQ_VERSION') }}"
 kwok_version: "{{ lookup('env', 'KWOK_VERSION') }}"
 node_major: "{{ lookup('env', 'NODE_MAJOR') }}"
 lab_workspace: "{{ lookup('env', 'LAB_CWD') }}"

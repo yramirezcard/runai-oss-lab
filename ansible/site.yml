@@ -16,6 +16,7 @@
           - lab_kubeconfig | length > 0
           - k3s_version | length > 0
           - helm_version | length > 0
+          - yq_version | length > 0
           - node_major | length > 0
         fail_msg: Run scripts/brev-setup.sh so the shared defaults and overrides are loaded.
       tags: [always]

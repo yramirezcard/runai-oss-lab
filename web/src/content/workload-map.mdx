@@ -25,7 +25,17 @@ kubectl get kartas.run.ai
 
 ## 3. Read an existing Karta
 
-Use **krt-v1-leaderworkerset-x-k8s-io-leaderworkerset**, the lab's installed Karta for LeaderWorkerSet (LWS). The following queries isolate the [core concepts](https://github.com/dsx-ai-factory/workload-map/blob/main/docs/about/core-concepts.mdx) instead of printing the whole object. `jq` here reads the Karta JSON; the path strings it prints describe how a consumer reads workloads or Pods.
+Use **krt-v1-leaderworkerset-x-k8s-io-leaderworkerset**, the lab's installed Karta for LeaderWorkerSet (LWS).
+
+A LeaderWorkerSet is one Kubernetes object that stands for several identical groups. In the example below, `spec.replicas: 2` means two groups, and `leaderWorkerTemplate.size: 2` means two pods in each group: one leader and one worker. The leader template, the worker template, the `group-index` label, and the conditions that mean the workload is running all live in fields that only this API knows.
+
+A scheduler, dashboard, or policy engine asks the same questions of every workload type: where is the pod template, how many copies exist, which pods must be placed together, and which condition means running. JobSet and RayCluster answer those questions from different fields. Each tool otherwise keeps its own adapter for every API.
+
+The Karta is the shared answer for this type. The LeaderWorkerSet controller still creates the pods. The definition records where a consumer finds the templates, the counts, and the pods that form one gang. KAI Scheduler reads that gang instruction and can admit the group together. The same consumer reads another workload type from another Karta.
+
+<WorkloadMapTree />
+
+The commands below read that definition. `yq` prints each section as YAML. The path strings are jq expressions. A consumer evaluates them against the workload object, or against each pod when the path sits under a pod selector or a gang instruction. The [core concepts](https://github.com/dsx-ai-factory/workload-map/blob/f5c1fdf4b80624f139a5dd0bd3d0043e036e1705/docs/about/core-concepts.mdx) name the sections these queries isolate.
 
 ### Root and child components
 
@@ -33,8 +43,8 @@ Use **krt-v1-leaderworkerset-x-k8s-io-leaderworkerset**, the lab's installed Kar
 <div>
 
 ```bash
-kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset \
-  -o json | jq '.spec.structureDefinition | {root: (.rootComponent | {name, kind}), children: [.childComponents[] | {name, kind, ownerRef}]}'
+kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset -o yaml \
+  | yq '.spec.structureDefinition | {"root": .rootComponent | pick(["name", "kind"]), "children": [.childComponents[] | pick(["name", "kind", "ownerRef"])]}'
 ```
 
 </div>
@@ -55,16 +65,16 @@ kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset \
 <div>
 
 ```bash
-kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset \
-  -o json | jq '.spec.structureDefinition | (.rootComponent, .childComponents[]?) | {name, specDefinition, scaleDefinition} | with_entries(select(.value != null))'
+kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset -o yaml \
+  | yq '[.spec.structureDefinition | (.rootComponent, .childComponents[]?) | pick(["name", "specDefinition", "scaleDefinition"]) | with_entries(select(.value != null)) | select(length > 1)]'
 ```
 
 </div>
 <div>
 
-- `specDefinition` locates a Pod template or its constituent fields.
+- `specDefinition` locates a pod template. The leader and the worker each have their own path.
 
-- `scaleDefinition` reads desired counts. LWS repeats groups with a leader and workers; inspect the expressions rather than treating every count as a Pod count.
+- `scaleDefinition` reads desired counts. The group uses `leaderWorkerTemplate.size`. The leader uses `spec.replicas`. The worker count is the number of groups multiplied by (size minus one).
 
 - Paths in these sections are evaluated against the workload object.
 
@@ -77,18 +87,18 @@ kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset \
 <div>
 
 ```bash
-kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset \
-  -o json | jq '.spec.structureDefinition | (.rootComponent, .childComponents[]?) | {name, instanceIdPath, podSelector} | with_entries(select(.value != null))'
+kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset -o yaml \
+  | yq '[.spec.structureDefinition | (.rootComponent, .childComponents[]?) | pick(["name", "instanceIdPath", "podSelector"]) | with_entries(select(.value != null)) | select(length > 1)]'
 ```
 
 </div>
 <div>
 
-- A component instance is a distinct role with its own spec. A repeated group is a copy of the same structure.
+- A component instance is a distinct role with its own spec. A repeated group is a copy of the same structure. In this definition the leader and the worker are separate components, so `instanceIdPath` is absent.
 
-- `componentTypeSelector` attributes Pods to a component, such as leader or worker. `replicaSelector` identifies the repeated group.
+- The group's `replicaSelector` reads `group-index` from the pod. The leader's `componentTypeSelector` matches worker-index `0`. The worker is identified by the `leader-name` annotation.
 
-- Selector paths read **Pod** labels or annotations. An absent `instanceIdPath` is valid when roles are represented as separate components.
+- Selector paths read **pod** labels or annotations.
 
 </div>
 </ConfigurationColumns>
@@ -99,8 +109,8 @@ kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset \
 <div>
 
 ```bash
-kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset \
-  -o json | jq '.spec.structureDefinition.rootComponent | {statusDefinition, suspendDefinition} | with_entries(select(.value != null))'
+kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset -o yaml \
+  | yq '.spec.structureDefinition.rootComponent | pick(["statusDefinition", "suspendDefinition"]) | with_entries(select(.value != null))'
 ```
 
 </div>
@@ -121,23 +131,19 @@ kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset \
 <div>
 
 ```bash
-kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset \
-  -o json | jq '.spec | {optimizationInstructions, additionalChildKinds: .structureDefinition.additionalChildKinds} | with_entries(select(.value != null))'
+kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset -o yaml \
+  | yq '.spec | {"optimizationInstructions": .optimizationInstructions, "additionalChildKinds": .structureDefinition.additionalChildKinds} | with_entries(select(.value != null))'
 ```
 
 </div>
 <div>
 
-- Gang instructions describe grouping for a consumer; the scheduler decides admission and placement.
+- Gang instructions describe grouping for a consumer. Pods that share the LeaderWorkerSet name and the same `group-index` are one gang, matching the tree above. A missing `group-index` is treated as `0`. The scheduler decides admission and placement.
 
 - `additionalChildKinds`, when present, lists managed resource kinds outside the component tree. It supports permission management.
 
-- Compare the group selector with the LWS tree below: each group contains its own leader and worker.
-
 </div>
 </ConfigurationColumns>
-
-<WorkloadMapTree />
 
 ## 4. Defining a Karta
 

@@ -38,7 +38,7 @@ kubectl explain gpufractioningconfigs.spec --api-version=gpu-fractioning.kai.sch
 Discover the controller, fractiond, and mpsd
 
 ```bash
-kubectl get deployments.apps,daemonsets.apps -A -o wide
+kubectl get daemonsets -n runai -o wide
 ```
 
 Read the discovered physical GPU model and driver. CPU-only VMs return no matching nodes. For live device/process inspection, run `nvidia-smi` inside the operator’s driver Pod; a containerized driver does not require a host `nvidia-smi` executable.
