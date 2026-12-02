@@ -29,7 +29,3 @@
   ansible.builtin.command:
     argv: [kubectl, wait, --for=condition=Ready, nodes, -l, type=kwok, --timeout=180s]
   changed_when: false
-
-- name: Explain the deferred GPU activation
-  ansible.builtin.debug:
-    msg: On CPU-only and GPU VMs, after Runai installs the GPU Operator CRDs, run ./labs/activate-simulation.sh from the learner workspace.

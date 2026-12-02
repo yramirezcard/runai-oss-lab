@@ -1,0 +1,48 @@
+---
+# Same chart install as scripts/labs/activate-simulation.sh. KWOK nodes already
+# exist. CPU_ONLY_LAB, from .env, chooses this simulator.
+- name: Require the fake GPU operator chart version
+  ansible.builtin.assert:
+    that: fake_gpu_operator_version | length > 0
+    fail_msg: FAKE_GPU_OPERATOR_VERSION must be set by scripts/brev-setup.sh.
+
+- name: Normalize the fake GPU operator chart version
+  ansible.builtin.set_fact:
+    fake_gpu_operator_chart_version: "{{ fake_gpu_operator_version | regex_replace('^v', '') }}"
+
+- name: Require CPU_ONLY_LAB to be true or false
+  ansible.builtin.assert:
+    that: cpu_only_lab | lower in ['true', 'false', 'yes', 'no', '1', '0']
+    fail_msg: Set CPU_ONLY_LAB to true or false in .env.
+
+- name: Install fake-gpu-operator on a CPU-only lab
+  when:
+    - not ansible_check_mode
+    - cpu_only_lab | bool
+  block:
+    - name: Install fake-gpu-operator for the KWOK fleet
+      ansible.builtin.command:
+        argv:
+          - helm
+          - upgrade
+          - --install
+          - lab-fake-gpu
+          - oci://ghcr.io/run-ai/fake-gpu-operator/fake-gpu-operator
+          - --version
+          - "{{ fake_gpu_operator_chart_version }}"
+          - --namespace
+          - lab-simulation
+          - --create-namespace
+          - --values
+          - "{{ repo_root }}/kwok/fake-values.yaml"
+          - --post-renderer
+          - "{{ repo_root }}/scripts/fake-post-render.py"
+          - --wait
+          - --timeout
+          - 5m
+      changed_when: true
+
+    - name: Wait until each simulated node advertises three GPUs
+      ansible.builtin.command:
+        argv: [python3, "{{ repo_root }}/scripts/check-capacity.py"]
+      changed_when: false

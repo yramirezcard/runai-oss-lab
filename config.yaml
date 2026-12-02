@@ -49,12 +49,9 @@ externalConnection:
 
 prerequisites:
   gpuOperator:
-    mode: install
+    mode: skip
     version: "v26.7.1"
     customHelmValues:
-      # GPU Operator discovers physical NVIDIA GPUs and installs their stack.
-      # On CPU-only hosts there are no GPU operands to install. The operator
-      # still supplies CRDs reused by the separate KWOK simulator.
       driver.enabled: true
       # r615 is required for real GPU memory fractioning; the chart default is older.
       # Published Ubuntu 24.04 image documented by NVIDIA Dynamo:

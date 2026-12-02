@@ -50,8 +50,8 @@
       async: "{{ runai_install_async_timeout }}"
       poll: "{{ runai_install_poll_interval }}"
       register: runai_install_result
-      # GPU Operator may briefly interrupt the local API while configuring the
-      # runtime. Retry those transport failures; report other failures at once.
+      # Installation can briefly interrupt the local API. Retry those
+      # transport failures; report other failures at once.
       until: >-
         (runai_install_result.rc | default(1)) == 0 or
         not ((runai_install_result.stderr | default('')) is search('connect: connection refused|connection reset by peer|unexpected EOF'))
@@ -280,5 +280,5 @@
 
 - name: Report platform installation completion
   ansible.builtin.debug:
-    msg: "Runai installation completed. Installer diagnostics: {{ runai_install_log_dir }}. Researcher CLI: {{ runai_cli_home }}/bin/runai. Simulator GPU activation remains a separate owner-run step."
+    msg: "Runai installation completed. Installer diagnostics: {{ runai_install_log_dir }}. Researcher CLI: {{ runai_cli_home }}/bin/runai. When CPU_ONLY_LAB is true, simulated GPU capacity comes from fake-gpu-operator."
   when: not ansible_check_mode

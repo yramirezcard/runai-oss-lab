@@ -8,8 +8,8 @@ source /etc/os-release
 [[ $(nproc) -ge 24 ]] || fail 'At least 24 vCPU required; 32 recommended.'
 [[ $(awk '/MemTotal/{print int($2/1024/1024)}' /proc/meminfo) -ge 60 ]] || fail 'At least 64 GB physical RAM required.'
 [[ $(df -Pk "$HOME" | awk 'NR==2{print int($4/1024/1024)}') -ge 180 ]] || fail 'At least 180 GiB free disk required; provision a 250 GB disk or larger.'
-# GPU discovery belongs to GPU Operator/NFD after Kubernetes is running.
-# CPU-only hosts need neither NVIDIA utilities nor physical GPU devices.
-printf 'GPU checks deferred: CPU-only hosts are supported; GPU Operator manages drivers and toolkit on GPU nodes.\n'
+# This lab does not install the NVIDIA GPU Operator. Simulated capacity comes
+# from fake-gpu-operator after KWOK. CPU-only hosts need no NVIDIA utilities.
+printf 'GPU checks deferred: CPU-only hosts are supported; fake-gpu-operator advertises simulated GPUs.\n'
 [[ $(stat -fc %T /sys/fs/cgroup) == cgroup2fs ]] || fail 'This workshop requires cgroup v2.'
 sudo -n true

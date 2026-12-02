@@ -1,5 +1,5 @@
 disable:
   - traefik
-# Bootstrap must work before GPU Operator installs any NVIDIA runtime.
+# K3s starts with runc. This lab does not install an NVIDIA container runtime.
 kubelet-arg:
   - max-pods=250

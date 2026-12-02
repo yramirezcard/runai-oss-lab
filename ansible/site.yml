@@ -17,6 +17,8 @@
           - k3s_version | length > 0
           - helm_version | length > 0
           - yq_version | length > 0
+          - kwok_version | length > 0
+          - fake_gpu_operator_version | length > 0
           - node_major | length > 0
         fail_msg: Run scripts/brev-setup.sh so the shared defaults and overrides are loaded.
       tags: [always]
@@ -27,5 +29,6 @@
     - {role: 03-workspace, tags: [workspace]}
     - {role: 04-platform, tags: [platform, networking]}
     - {role: 05-simulation, tags: [simulation, kwok]}
-    - {role: 06-workshop, tags: [workshop]}
-    - {role: 07-runai, tags: [runai]}
+    - {role: 06-fake-gpu-operator, tags: [simulation, fake-gpu-operator]}
+    - {role: 07-workshop, tags: [workshop]}
+    - {role: 08-runai, tags: [runai]}
