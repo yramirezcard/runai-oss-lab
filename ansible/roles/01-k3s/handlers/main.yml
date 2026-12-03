@@ -1,6 +1,4 @@
 ---
 - name: Restart workshop K3s
-  become: true
-  ansible.builtin.systemd:
-    name: k3s
-    state: restarted
+  ansible.builtin.debug:
+    msg: The workshop cluster is k3d. Node processes stay inside their containers.

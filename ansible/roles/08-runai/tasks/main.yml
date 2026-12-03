@@ -147,10 +147,38 @@
         state: directory
         mode: "0755"
 
+    # k3d keeps the service network inside the node containers, so the host
+    # cannot open a ClusterIP. Forward the exposer to a local port first.
+    - name: Forward the researcher CLI service to the host
+      when: runai_cli_needs_install | bool
+      ansible.builtin.shell: |
+        set -euo pipefail
+        port="{{ runai_cli_forward_port }}"
+        target="{{ (runai_cli_service.stdout | from_json).spec.ports[0].port }}"
+        pid_file="{{ runai_cli_home }}/bin/port-forward.pid"
+        log_file="{{ runai_cli_home }}/bin/port-forward.log"
+        if [[ -f "$pid_file" ]]; then
+          kill "$(cat "$pid_file")" >/dev/null 2>&1 || true
+        fi
+        kubectl -n runai-backend port-forward svc/runai-backend-cli-exposer "${port}:${target}" >"$log_file" 2>&1 &
+        echo $! >"$pid_file"
+        for _ in $(seq 1 30); do
+          if (echo >/dev/tcp/127.0.0.1/"$port") >/dev/null 2>&1; then
+            exit 0
+          fi
+          sleep 1
+        done
+        echo "cli-exposer port-forward did not open" >&2
+        cat "$log_file" >&2 || true
+        exit 1
+      args:
+        executable: /bin/bash
+      changed_when: true
+
     - name: Download the researcher CLI from the control plane
       when: runai_cli_needs_install | bool
       ansible.builtin.get_url:
-        url: "http://{{ (runai_cli_service.stdout | from_json).spec.clusterIP }}:{{ (runai_cli_service.stdout | from_json).spec.ports[0].port }}/api/v1/cli-exposer/dist/linux/{{ runai_cli_arch }}/runai"
+        url: "http://127.0.0.1:{{ runai_cli_forward_port }}/api/v1/cli-exposer/dist/linux/{{ runai_cli_arch }}/runai"
         dest: "{{ runai_cli_home }}/bin/.download/runai"
         mode: "0755"
         force: true
@@ -277,6 +305,31 @@
       environment:
         HOME: "{{ learner_home }}"
       changed_when: true
+
+  always:
+    - name: Stop the researcher CLI port-forward
+      ansible.builtin.shell: |
+        pid_file="{{ runai_cli_home }}/bin/port-forward.pid"
+        if [[ -f "$pid_file" ]]; then
+          kill "$(cat "$pid_file")" >/dev/null 2>&1 || true
+          rm -f "$pid_file"
+        fi
+        rm -f "{{ runai_cli_home }}/bin/port-forward.log"
+      args:
+        executable: /bin/bash
+      changed_when: false
+      failed_when: false
+
+- name: Allow WebSocket upgrades on the Runai gateway
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - --kubeconfig
+      - "{{ lab_kubeconfig }}"
+      - apply
+      - -f
+      - "{{ repo_root }}/ansible/roles/08-runai/files/gateway-websocket.yaml"
+  changed_when: true
 
 - name: Report platform installation completion
   ansible.builtin.debug:

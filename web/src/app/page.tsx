@@ -35,7 +35,7 @@ export default function Home() {
 
       <section className="mt-8 grid gap-4 sm:grid-cols-3">
         <Feature icon={<TerminalSquare size={18} />} title="Embedded shell" body="Run tutorial commands directly in a bash session pointed at the lab cluster." />
-        <Feature icon={<Cpu size={18} />} title="Real + simulated" body="One physical GPU for CUDA execution. Three KWOK nodes with three simulated GPUs each for scheduling experiments." />
+        <Feature icon={<Cpu size={18} />} title="Seven-node cluster" body="Four k3d nodes run pods. Three KWOK nodes advertise nine simulated GPUs and only accept a schedule." />
         <Feature icon={<FlaskConical size={18} />} title="Guided observations" body="Short, explained queries connect platform concepts with existing configuration and cluster objects." />
       </section>
 

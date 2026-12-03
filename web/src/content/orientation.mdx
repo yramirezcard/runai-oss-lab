@@ -1,10 +1,6 @@
-This lab runs on one Brev VM. The Kubernetes distribution is **K3s**, which provides the API server, controller manager, scheduler, kubelet, and the networking the platform uses.
+This lab runs on one Brev VM. That VM hosts seven Kubernetes nodes. **k3d** runs four of them, and each of those has a real kubelet: `lab-control-plane`, `lab-worker-1`, `lab-worker-2`, and `lab-worker-3`. A pod scheduled onto one of these nodes starts, and its logs are the container's logs. All four are labeled `workshop.runai.dev/compute=real`.
 
-One Kubernetes node is that VM, and it has a real NVIDIA GPU. **GPU Fractioning Operator** is demonstrated on this node: it sets a memory limit on each container that shares the physical device. GPU Operator installs the driver and container toolkit there so Kubernetes can see the device.
-
-The additional Kubernetes nodes are simulated with **KWOK**. KWOK publishes node objects the API server can schedule against, which gives the lab a fleet larger than the one machine. Each simulated node is tainted `kwok.x-k8s.io/node=fake:NoSchedule`, so platform Pods remain on the physical node.
-
-GPUs on those KWOK nodes are simulated by **fake-gpu-operator**. Each simulated node advertises three NVIDIA H100 80GB GPUs, nine across the fleet. Those devices are scheduling capacity. CUDA and GPU memory enforcement stay on the physical GPU.
+**KWOK** adds `simulated-gpu-1`, `simulated-gpu-2`, and `simulated-gpu-3`. These nodes accept a schedule and do not start containers. **fake-gpu-operator** advertises eight NVIDIA H100 80GB GPUs on each k3d node through its device plugin, and three on each KWOK node. A GPU pod on a k3d node starts. A GPU pod on a KWOK node does not. The devices do not run CUDA and do not enforce GPU memory. Each simulated node is labeled `workshop.runai.dev/compute=simulated`.
 
 <LabArchitecture />
 
@@ -14,25 +10,25 @@ GPUs on those KWOK nodes are simulated by **fake-gpu-operator**. Each simulated 
 kubectl cluster-info
 ```
 
-List every node. You should see the physical VM and three KWOK nodes: `simulated-gpu-1`, `simulated-gpu-2`, and `simulated-gpu-3`. A Ready KWOK node means the API server will schedule against it. KWOK is what reports that status.
+List every node. You should see seven Ready nodes: the four k3d nodes and `simulated-gpu-1`, `simulated-gpu-2`, and `simulated-gpu-3`.
 
 ```bash shell="Nodes"
 kubectl get nodes -o wide
 ```
 
-The physical node is labeled `workshop.runai.dev/compute=real`. GPU Fractioning Operator runs on this node. After GPU Operator discovers the device, the node is labeled `nvidia.com/gpu.present=true` and shows a GPU product.
+The four k3d nodes are labeled `workshop.runai.dev/compute=real`. Pods that should actually run select that label.
 
-```bash shell="Real GPU node"
+```bash shell="Real nodes"
 kubectl get nodes -l workshop.runai.dev/compute=real -o 'custom-columns=NODE:.metadata.name,COMPUTE:.metadata.labels.workshop\.runai\.dev/compute,GPU_PRESENT:.metadata.labels.nvidia\.com/gpu\.present,PRODUCT:.metadata.labels.nvidia\.com/gpu\.product'
 ```
 
-KWOK nodes are labeled `type=kwok` and `workshop.runai.dev/compute=simulated`. They stay labeled `nvidia.com/gpu.present=false`, which keeps the physical GPU stack on the real node. The taint key `kwok.x-k8s.io/node` reserves them for workloads that tolerate a fake node.
+The KWOK nodes are labeled `workshop.runai.dev/compute=simulated` and `run.ai/simulated-gpu-node-pool=workshop`. They stay labeled `nvidia.com/gpu.present=false`. A GPU pod can be scheduled here, and no container starts.
 
-```bash shell="KWOK nodes"
-kubectl get nodes -l type=kwok -o 'custom-columns=NODE:.metadata.name,COMPUTE:.metadata.labels.workshop\.runai\.dev/compute,TAINT:.spec.taints[*].key,GPU_PRESENT:.metadata.labels.nvidia\.com/gpu\.present'
+```bash shell="GPU workers"
+kubectl get nodes -l workshop.runai.dev/compute=simulated -o 'custom-columns=NODE:.metadata.name,COMPUTE:.metadata.labels.workshop\.runai\.dev/compute,POOL:.metadata.labels.run\.ai/simulated-gpu-node-pool,GPU_PRESENT:.metadata.labels.nvidia\.com/gpu\.present'
 ```
 
-Count the GPUs Kubernetes can assign on each node. The allocatable resource is `nvidia.com/gpu`. The real node shows the physical GPU count once GPU Operator has advertised it. Each simulated node shows `3` once fake-gpu-operator has advertised the simulated devices. `<none>` means that resource is not advertised yet.
+Count the GPUs Kubernetes can assign on each node. The allocatable resource is `nvidia.com/gpu`. Each k3d node shows `8` once the device plugin has registered. Each KWOK node shows `3`. `<none>` means that resource is not advertised yet.
 
 ```bash shell="GPUs per node"
 kubectl get nodes -o 'custom-columns=NODE:.metadata.name,COMPUTE:.metadata.labels.workshop\.runai\.dev/compute,GPUS:.status.allocatable.nvidia\.com/gpu'
@@ -40,18 +36,21 @@ kubectl get nodes -o 'custom-columns=NODE:.metadata.name,COMPUTE:.metadata.label
 
 | Node | COMPUTE | GPUS |
 | --- | --- | --- |
-| Physical VM | `real` | Physical GPU count |
+| `lab-control-plane` | `real` | `8` |
+| `lab-worker-1` | `real` | `8` |
+| `lab-worker-2` | `real` | `8` |
+| `lab-worker-3` | `real` | `8` |
 | `simulated-gpu-1` | `simulated` | `3` |
 | `simulated-gpu-2` | `simulated` | `3` |
 | `simulated-gpu-3` | `simulated` | `3` |
 
-Add those counts for the whole cluster. The number is the physical GPU count plus the nine simulated GPUs. It is `0` when no node has advertised `nvidia.com/gpu` yet.
+Add those counts for the whole cluster. The number is 41: 32 on the k3d nodes and nine on the KWOK nodes. It is `0` when no node has advertised `nvidia.com/gpu` yet.
 
 ```bash shell="Cluster GPU count"
 kubectl get nodes -o json | jq '[.items[].status.allocatable["nvidia.com/gpu"] // "0" | tonumber] | add'
 ```
 
-List every Pod. This view is K3s, the KWOK controller, and the workshop. The Run:ai control plane is the subject of the next lesson.
+List every Pod. This view is the seven-node cluster and the workshop. The Run:ai control plane is the subject of the next lesson.
 
 ```bash shell="Cluster pods"
 kubectl get pods -A

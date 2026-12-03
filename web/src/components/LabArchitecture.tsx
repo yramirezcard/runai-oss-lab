@@ -11,7 +11,7 @@ import {
 export function LabArchitecture() {
   return (
     <figure
-      aria-label="Workshop architecture: one physical GPU node and three KWOK nodes with simulated GPUs"
+      aria-label="Workshop architecture: four k3d nodes that run pods and three KWOK nodes that only accept a schedule"
       className="not-prose my-7 overflow-hidden rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg-2)] p-4 sm:p-6"
     >
       <figcaption className="mb-5">
@@ -19,7 +19,7 @@ export function LabArchitecture() {
           Your workshop architecture
         </div>
         <div className="mt-1 text-xl font-bold text-[var(--color-fg)]">
-          One VM. One cluster. Two kinds of nodes.
+          One VM. Four k3d nodes plus three KWOK nodes.
         </div>
       </figcaption>
       <div className="mx-auto max-w-xl rounded-xl border border-[var(--color-line-2)] bg-[var(--color-panel)] p-4 text-center">
@@ -50,7 +50,7 @@ export function LabArchitecture() {
             size={18}
             className="text-[var(--color-kai-bright)]"
           />
-          Brev GPU VM
+          Brev VM
           <span className="ml-auto text-xs font-normal text-[var(--color-fg-mut)]">
             Linux host
           </span>
@@ -98,7 +98,7 @@ export function LabArchitecture() {
         </div>
         <div className="rounded-lg border border-[var(--color-line-2)] p-3 sm:p-4">
           <div className="mb-4 text-xs font-semibold uppercase tracking-wider text-[var(--color-fg-dim)]">
-            Kubernetes · K3s + KWOK
+            Kubernetes · four k3d nodes, three KWOK nodes
           </div>
           <div className="grid gap-4 lg:grid-cols-2">
             <div className="rounded-lg border-l-4 border-[var(--color-kai)] bg-[var(--color-panel)] p-4">
@@ -108,14 +108,15 @@ export function LabArchitecture() {
                   size={22}
                   className="text-[var(--color-kai-bright)]"
                 />
-                1 physical GPU node
+                4 k3d nodes
               </div>
               <div className="mt-2 text-sm font-semibold text-[var(--color-kai-bright)]">
-                Real NVIDIA GPU
+                lab-control-plane, lab-worker-1, lab-worker-2, lab-worker-3
               </div>
               <p className="mb-0 mt-2 text-xs leading-relaxed text-[var(--color-fg-dim)]">
-                Runs K3s and the platform services. GPU Fractioning Operator is
-                demonstrated on this physical GPU.
+                Real kubelets. Each advertises eight fake GPUs. A pod scheduled
+                here starts, and its logs come from the container. Labeled
+                workshop.runai.dev/compute=real.
               </p>
             </div>
             <div className="rounded-lg border border-dashed border-[var(--color-line-2)] bg-[var(--color-panel)] p-4">
@@ -125,7 +126,7 @@ export function LabArchitecture() {
                   size={22}
                   className="text-[var(--color-fg-mut)]"
                 />
-                3 simulated nodes
+                3 KWOK nodes
               </div>
               <div className="mt-2 grid grid-cols-3 gap-2 text-center">
                 {[1, 2, 3].map((n) => (
@@ -134,7 +135,7 @@ export function LabArchitecture() {
                     className="rounded border border-[var(--color-line-2)] bg-[var(--color-bg)] px-1 py-2"
                   >
                     <div className="text-[11px] text-[var(--color-fg-mut)]">
-                      KWOK {n}
+                      simulated-gpu-{n}
                     </div>
                     <div className="mt-1 text-xs font-semibold text-[var(--color-fg)]">
                       3 simulated GPUs
@@ -143,17 +144,18 @@ export function LabArchitecture() {
                 ))}
               </div>
               <p className="mb-0 mt-2 text-xs leading-relaxed text-[var(--color-fg-dim)]">
-                KWOK supplies these nodes. fake-gpu-operator simulates three
-                GPUs on each one. The scheduler can place work here; containers
-                and CUDA stay on the physical GPU node.
+                Scheduling only. fake-gpu-operator advertises three GPUs on
+                each node. A GPU pod can be placed here, and no container
+                starts.
               </p>
             </div>
           </div>
         </div>
       </div>
       <p className="mb-0 mt-4 text-xs leading-relaxed text-[var(--color-fg-mut)]">
-        GPU Fractioning Operator uses the physical GPU. Simulated GPUs are
-        capacity the scheduler can see on the KWOK nodes.
+        The k3d nodes advertise 32 fake GPUs and can run those pods. The KWOK
+        nodes add nine more for scheduling only. CUDA and GPU memory
+        enforcement need a physical GPU.
       </p>
     </figure>
   );

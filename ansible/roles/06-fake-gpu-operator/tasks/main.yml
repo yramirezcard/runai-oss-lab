@@ -1,6 +1,5 @@
 ---
-# Same chart install as scripts/labs/activate-simulation.sh. KWOK nodes already
-# exist. CPU_ONLY_LAB, from .env, chooses this simulator.
+# The four k3d nodes and three KWOK nodes already exist. CPU_ONLY_LAB, from .env, chooses this simulator.
 - name: Require the fake GPU operator chart version
   ansible.builtin.assert:
     that: fake_gpu_operator_version | length > 0
@@ -20,7 +19,39 @@
     - not ansible_check_mode
     - cpu_only_lab | bool
   block:
-    - name: Install fake-gpu-operator for the KWOK fleet
+    - name: Allow the device plugin to register with the worker kubelets
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - label
+          - namespace
+          - lab-simulation
+          - pod-security.kubernetes.io/enforce=privileged
+          - pod-security.kubernetes.io/warn=privileged
+          - --overwrite
+      register: simulation_namespace
+      changed_when: "'labeled' in simulation_namespace.stdout or 'created' in simulation_namespace.stdout"
+      failed_when: false
+
+    - name: Create the simulator namespace before labeling it
+      when: simulation_namespace.rc != 0
+      ansible.builtin.command:
+        argv: [kubectl, create, namespace, lab-simulation]
+      changed_when: true
+
+    - name: Mark the simulator namespace privileged
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - label
+          - namespace
+          - lab-simulation
+          - pod-security.kubernetes.io/enforce=privileged
+          - pod-security.kubernetes.io/warn=privileged
+          - --overwrite
+      changed_when: true
+
+    - name: Install fake-gpu-operator for the KWOK nodes
       ansible.builtin.command:
         argv:
           - helm
@@ -39,10 +70,77 @@
           - "{{ repo_root }}/scripts/fake-post-render.py"
           - --wait
           - --timeout
-          - 5m
+          - 10m
       changed_when: true
 
-    - name: Wait until each simulated node advertises three GPUs
+    - name: Wait until the lab nodes advertise eight GPUs and the KWOK nodes advertise three
       ansible.builtin.command:
         argv: [python3, "{{ repo_root }}/scripts/check-capacity.py"]
       changed_when: false
+
+    - name: Prove a GPU pod runs on a lab node and a KWOK GPU pod does not start a container
+      ansible.builtin.shell: |
+        set -euo pipefail
+        kubectl delete pod lab-real-training lab-simulated-training -n lab-simulation --ignore-not-found --wait=true
+        cat <<'EOF' | kubectl apply -f -
+        apiVersion: v1
+        kind: Pod
+        metadata:
+          name: lab-real-training
+          namespace: lab-simulation
+        spec:
+          restartPolicy: Never
+          nodeSelector:
+            workshop.runai.dev/compute: real
+          containers:
+            - name: train
+              image: registry.k8s.io/e2e-test-images/busybox:1.36.1-1
+              imagePullPolicy: IfNotPresent
+              command: ["sh", "-c", "echo real-pod-step-1; sleep 30"]
+              resources:
+                limits:
+                  nvidia.com/gpu: "1"
+        ---
+        apiVersion: v1
+        kind: Pod
+        metadata:
+          name: lab-simulated-training
+          namespace: lab-simulation
+        spec:
+          restartPolicy: Never
+          nodeSelector:
+            workshop.runai.dev/compute: simulated
+          containers:
+            - name: train
+              image: registry.k8s.io/e2e-test-images/busybox:1.36.1-1
+              imagePullPolicy: IfNotPresent
+              command: ["sh", "-c", "echo simulated-training-step-1; sleep 30"]
+              resources:
+                limits:
+                  nvidia.com/gpu: "1"
+        EOF
+        kubectl wait --for=condition=Ready pod/lab-real-training -n lab-simulation --timeout=180s
+        real_node="$(kubectl get pod lab-real-training -n lab-simulation -o jsonpath='{.spec.nodeName}')"
+        printf 'running:%s\n' "$real_node"
+        case "$real_node" in
+          lab-control-plane|lab-worker-1|lab-worker-2|lab-worker-3) ;;
+          *) echo "Real pod landed on ${real_node}" >&2; exit 1 ;;
+        esac
+        kubectl logs pod/lab-real-training -n lab-simulation | grep -q real-pod-step-1
+        scheduled=""
+        for _ in $(seq 1 60); do
+          scheduled="$(kubectl get pod lab-simulated-training -n lab-simulation -o jsonpath='{.spec.nodeName}')"
+          case "$scheduled" in
+            simulated-gpu-1|simulated-gpu-2|simulated-gpu-3) break ;;
+          esac
+          sleep 2
+        done
+        printf 'scheduled:%s\n' "$scheduled"
+        case "$scheduled" in
+          simulated-gpu-1|simulated-gpu-2|simulated-gpu-3) ;;
+          *) echo "GPU pod landed on ${scheduled:-nothing}, expected a KWOK node" >&2; exit 1 ;;
+        esac
+        kubectl delete pod lab-real-training lab-simulated-training -n lab-simulation --wait=true
+      args:
+        executable: /bin/bash
+      changed_when: true

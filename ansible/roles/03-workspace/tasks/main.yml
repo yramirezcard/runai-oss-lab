@@ -12,7 +12,6 @@
     force: false
     mode: preserve
   loop:
-    - {source: scripts/labs, dest: labs}
     - {source: kwok, dest: kwok}
 
 - name: Record the checkout used by staged helpers

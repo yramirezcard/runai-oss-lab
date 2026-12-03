@@ -1,12 +1,20 @@
-# FGO v0.2.0. This release simulates only nodes in its labeled pool.
+# FGO v0.2.0. The device plugin registers nvidia.com/gpu with the four real
+# k3d kubelets. The KWOK plugin publishes capacity onto the scheduling-only
+# nodes. A pod on a lab node starts; a pod on a KWOK node does not.
 gpuOperator:
   enabled: false
 runtimeClass:
   enabled: false
 devicePlugin:
-  enabled: false
+  enabled: true
+  image:
+    pullPolicy: IfNotPresent
+    repository: ghcr.io/run-ai/fake-gpu-operator/device-plugin
 kwokGpuDevicePlugin:
   enabled: true
+  image:
+    pullPolicy: IfNotPresent
+    repository: ghcr.io/run-ai/fake-gpu-operator/kwok-gpu-device-plugin
 draPlugin:
   enabled: false
 kwokDraPlugin:
@@ -14,15 +22,36 @@ kwokDraPlugin:
 migFaker:
   enabled: false
 statusUpdater:
-  disableNodeLabeling: true
+  disableNodeLabeling: false
+  image:
+    pullPolicy: IfNotPresent
+    repository: ghcr.io/run-ai/fake-gpu-operator/status-updater
+# The status exporter writes nvidia.com/gpu.count, gpu.product, and gpu.memory.
+# The Run:ai UI lists a node from those labels. Allocatable nvidia.com/gpu is not enough.
 statusExporter:
-  enabled: false
+  enabled: true
+  nodeResourceTopology:
+    enabled: false
+  podResources:
+    enabled: false
+  image:
+    pullPolicy: IfNotPresent
+    repository: ghcr.io/run-ai/fake-gpu-operator/status-exporter
   kwok:
     prometheusRule:
       enabled: false
 topology:
+  nodePoolLabelKey: run.ai/simulated-gpu-node-pool
   nodePools:
+    lab:
+      gpuCount: 8
+      gpuProduct: NVIDIA-H100-80GB-HBM3
+      gpuMemory: 81920
     workshop:
       gpuCount: 3
       gpuProduct: NVIDIA-H100-80GB-HBM3
       gpuMemory: 81920
+topologyServer:
+  image:
+    pullPolicy: IfNotPresent
+    repository: ghcr.io/run-ai/fake-gpu-operator/topology-server

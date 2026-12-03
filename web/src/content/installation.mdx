@@ -273,12 +273,12 @@ List the existing Helm releases and their namespaces.
 helm list -A
 ```
 
-** Explore the prerequisites installed:  **
+** Explore the services installed by bootstrap and the installer: **
 
-Inspect the GPU Operator's Pods.
+Inspect the fake-gpu-operator pods. The device plugin runs on each k3d node and advertises eight GPUs there. The KWOK plugin publishes three GPUs on each simulated node, where a GPU pod is scheduled and no container starts.
 
 ```bash
-kubectl get pods -n gpu-operator
+kubectl get pods -n lab-simulation -o wide
 ```
 
 Inspect Prometheus Pods.

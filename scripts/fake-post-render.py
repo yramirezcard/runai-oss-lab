@@ -1,9 +1,19 @@
 #!/usr/bin/env python3
-"""Shape fake-gpu-operator for a lab that does not install NVIDIA GPU Operator.
+"""Shape fake-gpu-operator for this lab.
 
-Drop the placeholder operator, ClusterPolicy, DaemonSets, and rendered CRDs.
-Keep simulator controllers on the real node. The chart hard-codes a private
-gcr-secret pull secret; public GHCR images do not need it.
+The chart hard-codes a gcr-secret pull secret and has no node placement for
+its controllers. KWOK nodes advertise large CPU and memory, so an unpinned
+controller can be scheduled there and never start. This renderer removes that
+pull secret, drops the zero-replica gpu-operator placeholder, and pins
+Deployments and StatefulSets to a real k3d node.
+
+The device-plugin DaemonSet stays on the lab nodes. The nvidia-dcgm-exporter
+DaemonSet stays too and is pinned to workshop.runai.dev/compute=real, because
+KWOK nodes also carry nvidia.com/gpu.deploy.dcgm-exporter=true and must not
+run it. That exporter writes nvidia.com/gpu.count, gpu.product, and
+gpu.memory on the node it runs on, which the Run:ai UI reads. The KWOK
+exporter deployment is dropped: it writes nvidia.com/gpu.present=true onto
+the simulated nodes, and this lab keeps those nodes hidden.
 """
 
 import sys, yaml
@@ -24,22 +34,28 @@ def _drop_private_pull_secret(pod):
     else:
         pod.pop("imagePullSecrets", None)
 
+def _keep(doc):
+    kind = doc.get("kind")
+    name = doc.get("metadata", {}).get("name") or ""
+    if kind == "Deployment" and name in ("gpu-operator", "nvidia-dcgm-exporter-kwok"):
+        return False
+    if kind in ("ClusterPolicy", "CustomResourceDefinition"):
+        return False
+    if kind == "DaemonSet" and name not in ("device-plugin", "nvidia-dcgm-exporter"):
+        return False
+    return True
+
 out = []
 for doc in yaml.safe_load_all(sys.stdin):
-    if not doc:
+    if not doc or not _keep(doc):
         continue
     kind = doc.get("kind")
-    name = doc.get("metadata", {}).get("name")
-    if kind == "Deployment" and name == "gpu-operator":
-        continue
-    if kind in ("ClusterPolicy", "DaemonSet"):
-        continue
-    if kind == "CustomResourceDefinition":
-        continue
-    if kind in ("Deployment", "StatefulSet"):
-        pod = _pod_spec(doc)
-        if pod is not None:
+    pod = _pod_spec(doc)
+    if pod is not None:
+        _drop_private_pull_secret(pod)
+        if kind in ("Deployment", "StatefulSet") or (
+            kind == "DaemonSet" and doc.get("metadata", {}).get("name") == "nvidia-dcgm-exporter"
+        ):
             pod.setdefault("nodeSelector", {})["workshop.runai.dev/compute"] = "real"
-            _drop_private_pull_secret(pod)
     out.append(doc)
 yaml.safe_dump_all(out, sys.stdout, sort_keys=False)

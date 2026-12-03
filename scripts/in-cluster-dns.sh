@@ -116,33 +116,38 @@ gateway_service_value() {
     printf '%s' "$value"
 }
 
-if [[ -z "$IP" ]]; then
-    if ! kubectl get gateway "$GATEWAY_NAME" -n "$GATEWAY_NAMESPACE" >/dev/null 2>&1; then
-        die "Gateway ${GATEWAY_NAMESPACE}/${GATEWAY_NAME} was not found. Create it with scripts/networking --gateway, or pass --ip."
-    fi
-
+read_gateway_address() {
+    local address_rows address_type address_value
+    IP=""
+    IP_SOURCE=""
     address_rows="$(kubectl get gateway "$GATEWAY_NAME" -n "$GATEWAY_NAMESPACE" \
         -o jsonpath='{range .status.addresses[*]}{.type}{"\t"}{.value}{"\n"}{end}' 2>/dev/null || true)"
     while IFS=$'\t' read -r address_type address_value; do
         [[ "$address_type" == "IPAddress" && -n "$address_value" ]] || continue
         IP="$address_value"
         IP_SOURCE="Gateway status address"
-        break
+        return 0
     done <<<"$address_rows"
+    IP="$(gateway_service_value '{.items[0].status.loadBalancer.ingress[0].ip}' '{.status.loadBalancer.ingress[0].ip}')"
+    if [[ -n $IP ]]; then
+        IP_SOURCE="Gateway Service load balancer address"
+    fi
+}
 
-    if [[ -z "$IP" ]]; then
-        IP="$(gateway_service_value '{.items[0].status.loadBalancer.ingress[0].ip}' '{.status.loadBalancer.ingress[0].ip}')"
-        [[ -n "$IP" ]] && IP_SOURCE="Gateway Service load balancer address"
+if [[ -z "$IP" ]]; then
+    if ! kubectl get gateway "$GATEWAY_NAME" -n "$GATEWAY_NAMESPACE" >/dev/null 2>&1; then
+        die "Gateway ${GATEWAY_NAMESPACE}/${GATEWAY_NAME} was not found. Create it with scripts/networking --gateway, or pass --ip."
     fi
-    if [[ -z "$IP" ]]; then
-        IP="$(gateway_service_value '{.items[0].spec.clusterIP}' '{.spec.clusterIP}')"
-        [[ "$IP" == "None" ]] && IP=""
-        if [[ -n "$IP" ]]; then
-            IP_SOURCE="Gateway Service ClusterIP"
-            warn "⚠️ Gateway ${GATEWAY_NAMESPACE}/${GATEWAY_NAME} has no external address yet. Using ClusterIP ${IP}."
-        fi
-    fi
-    [[ -n "$IP" ]] || die "Gateway ${GATEWAY_NAMESPACE}/${GATEWAY_NAME} has no address. Pass --ip, or wait until the Gateway is programmed."
+    # ServiceLB publishes a node address a moment after the Gateway Service exists.
+    # A ClusterIP is not reachable from the host when the pod network stays inside k3d.
+    attempt=1
+    while (( attempt <= 30 )); do
+        read_gateway_address
+        [[ -n $IP ]] && break
+        sleep 2
+        attempt=$((attempt + 1))
+    done
+    [[ -n "$IP" ]] || die "Gateway ${GATEWAY_NAMESPACE}/${GATEWAY_NAME} has no external address. Pass --ip, or wait until the Gateway is programmed."
 else
     IP_SOURCE="--ip"
 fi
@@ -214,8 +219,29 @@ fi
 resolved="$(getent ahostsv4 "$DOMAIN" | awk '{print $1; exit}')"
 [[ "$resolved" == "$IP" ]] || die "${HOSTS_FILE} lookup for ${DOMAIN} returned ${resolved:-nothing}, expected ${IP}"
 
+dns_forward_pid=""
+dns_direct_ok="unknown"
+stop_dns_forward() {
+    if [[ -n ${dns_forward_pid} ]]; then
+        kill "$dns_forward_pid" >/dev/null 2>&1 || true
+        wait "$dns_forward_pid" 2>/dev/null || true
+        dns_forward_pid=""
+    fi
+}
+
+ensure_dns_forward() {
+    if [[ -n $dns_forward_pid ]] && kill -0 "$dns_forward_pid" >/dev/null 2>&1; then
+        return 0
+    fi
+    # k3d keeps the pod network inside the node containers, so the host cannot
+    # always reach kube-dns. Port-forward uses the API and speaks DNS over TCP.
+    kubectl port-forward -n "$COREDNS_NAMESPACE" svc/kube-dns 1053:53 >/dev/null 2>&1 &
+    dns_forward_pid=$!
+    sleep 1
+}
+
 zone_dir="$(mktemp -d)"
-trap 'rm -rf "$zone_dir"' EXIT
+trap 'stop_dns_forward; rm -rf "$zone_dir"' EXIT
 serial="$(date +%s)"
 {
     printf '%s\n' "; Gateway ${GATEWAY_NAMESPACE}/${GATEWAY_NAME}. Managed by in-cluster-dns.sh."
@@ -259,8 +285,41 @@ dns_service_ip="$(kubectl get svc kube-dns -n "$COREDNS_NAMESPACE" -o jsonpath='
 [[ -n "$dns_service_ip" ]] || die "kube-dns has no ClusterIP"
 
 query_a() {
-    local name="$1"
-    dig +short +time=2 +tries=1 A "$name" "@${dns_service_ip}"
+    local name="$1" answer=""
+    if [[ $dns_direct_ok != false ]]; then
+        answer="$(dig +short +time=2 +tries=1 A "$name" "@${dns_service_ip}" | tail -n 1 || true)"
+        if valid_ipv4 "$answer"; then
+            dns_direct_ok=true
+            printf '%s\n' "$answer"
+            return 0
+        fi
+        dns_direct_ok=false
+    fi
+    ensure_dns_forward
+    local attempt
+    for attempt in 1 2 3 4 5 6 7 8 9 10; do
+        answer="$(dig +tcp +short +time=2 +tries=1 A "$name" @127.0.0.1 -p 1053 | tail -n 1 || true)"
+        valid_ipv4 "$answer" && break
+        answer=""
+        sleep 1
+    done
+    printf '%s\n' "$answer"
+}
+
+query_status() {
+    local qtype="$1" name="$2" status=""
+    if [[ $dns_direct_ok != false ]]; then
+        status="$(dig +time=2 +tries=1 +noall +comments "$qtype" "$name" "@${dns_service_ip}" | sed -n 's/.*status: \([A-Z]*\).*/\1/p' | head -n 1 || true)"
+        if [[ -n $status ]]; then
+            dns_direct_ok=true
+            printf '%s\n' "$status"
+            return 0
+        fi
+        dns_direct_ok=false
+    fi
+    ensure_dns_forward
+    status="$(dig +tcp +time=2 +tries=1 +noall +comments "$qtype" "$name" @127.0.0.1 -p 1053 | sed -n 's/.*status: \([A-Z]*\).*/\1/p' | head -n 1 || true)"
+    printf '%s\n' "$status"
 }
 
 require_cmd dig
@@ -281,7 +340,7 @@ if [[ "$EXACT" != true ]]; then
     [[ "$wildcard_answer" == "$IP" ]] || die "CoreDNS answered ${wildcard_answer:-nothing} for ${wildcard_name}, expected ${IP}"
 fi
 
-aaaa_status="$(dig +time=2 +tries=1 +noall +comments AAAA "$DOMAIN" "@${dns_service_ip}" | sed -n 's/.*status: \([A-Z]*\).*/\1/p' | head -n 1)"
+aaaa_status="$(query_status AAAA "$DOMAIN")"
 [[ "$aaaa_status" == "NOERROR" ]] || die "AAAA lookup for ${DOMAIN} returned ${aaaa_status:-no status}; expected NOERROR so a missing IPv6 record is not cached as NXDOMAIN"
 
 ok "✅ ${DOMAIN} resolves to ${IP} on this host and in CoreDNS"
