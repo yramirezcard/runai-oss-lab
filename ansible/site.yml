@@ -29,7 +29,9 @@
     - {role: 02-tooling, tags: [tooling, helm]}
     - {role: 03-workspace, tags: [workspace]}
     - {role: 04-platform, tags: [platform, networking]}
-    - {role: 05-simulation, tags: [simulation, workers]}
+    - role: 05-simulation
+      tags: [simulation, workers]
+      when: enable_kwok_nodes | bool
     - {role: 06-fake-gpu-operator, tags: [simulation, fake-gpu-operator]}
     - {role: 07-workshop, tags: [workshop]}
     - {role: 08-runai, tags: [runai]}

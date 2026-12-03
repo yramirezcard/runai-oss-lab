@@ -1,5 +1,6 @@
 ---
 # The four k3d nodes already exist. KWOK adds the three scheduling-only nodes.
+# site.yml skips this role while ENABLE_KWOK_NODES is false.
 - name: Require the KWOK release
   ansible.builtin.assert:
     that: kwok_version | length > 0

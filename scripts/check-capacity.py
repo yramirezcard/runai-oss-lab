@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-import json, subprocess, time
+import json, os, subprocess, time
 
 REAL = {"lab-control-plane", "lab-worker-1", "lab-worker-2", "lab-worker-3"}
 SIMULATED = {"simulated-gpu-1", "simulated-gpu-2", "simulated-gpu-3"}
+KWOK_NODES = os.environ.get("ENABLE_KWOK_NODES", "false").strip().lower() in {"1", "true", "yes"}
 
 for attempt in range(60):
     nodes = json.loads(
@@ -35,24 +36,32 @@ for attempt in range(60):
         n["metadata"].get("labels", {}).get("nvidia.com/gpu.present") == "false"
         for n in simulated
     )
-    if (
-        real_names == REAL
-        and simulated_names == SIMULATED
-        and real_ready
-        and simulated_ready
-        and simulated_hidden
-    ):
-        print(
-            "PASS: four k3d nodes advertise eight GPUs each; three KWOK nodes advertise three"
+    if KWOK_NODES:
+        simulated_ok = (
+            simulated_names == SIMULATED and simulated_ready and simulated_hidden
         )
+    else:
+        simulated_ok = simulated_names == set()
+    if real_names == REAL and real_ready and simulated_ok:
+        if KWOK_NODES:
+            print(
+                "PASS: four k3d nodes advertise eight GPUs each; three KWOK nodes advertise three"
+            )
+        else:
+            print("PASS: four k3d nodes advertise eight GPUs each")
         break
     if attempt == 59:
         real_gpus = {
             n["metadata"]["name"]: n.get("status", {}).get("allocatable", {}).get("nvidia.com/gpu")
             for n in real
         }
+        expected = (
+            "four lab nodes with eight GPUs and three KWOK nodes with three"
+            if KWOK_NODES
+            else "four lab nodes with eight GPUs and no KWOK nodes"
+        )
         raise SystemExit(
-            "FAIL: expected four lab nodes with eight GPUs and three KWOK nodes with three. "
+            f"FAIL: expected {expected}. "
             f"real={sorted(real_names)} gpus={real_gpus} simulated={sorted(simulated_names)}"
         )
     time.sleep(2)

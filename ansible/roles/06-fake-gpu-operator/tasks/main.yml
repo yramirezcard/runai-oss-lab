@@ -1,5 +1,6 @@
 ---
-# The four k3d nodes and three KWOK nodes already exist. CPU_ONLY_LAB, from .env, chooses this simulator.
+# The four k3d nodes already exist. KWOK nodes exist only when ENABLE_KWOK_NODES is true.
+# CPU_ONLY_LAB, from .env, chooses this simulator.
 - name: Require the fake GPU operator chart version
   ansible.builtin.assert:
     that: fake_gpu_operator_version | length > 0
@@ -73,12 +74,53 @@
           - 10m
       changed_when: true
 
-    - name: Wait until the lab nodes advertise eight GPUs and the KWOK nodes advertise three
+    - name: Wait until the lab nodes advertise eight GPUs
       ansible.builtin.command:
         argv: [python3, "{{ repo_root }}/scripts/check-capacity.py"]
+      environment:
+        KUBECONFIG: "{{ lab_kubeconfig }}"
+        ENABLE_KWOK_NODES: "{{ enable_kwok_nodes }}"
       changed_when: false
 
+    - name: Prove a GPU pod runs on a k3d lab node
+      when: not (enable_kwok_nodes | bool)
+      ansible.builtin.shell: |
+        set -euo pipefail
+        kubectl delete pod lab-real-training -n lab-simulation --ignore-not-found --wait=true
+        cat <<'EOF' | kubectl apply -f -
+        apiVersion: v1
+        kind: Pod
+        metadata:
+          name: lab-real-training
+          namespace: lab-simulation
+        spec:
+          restartPolicy: Never
+          nodeSelector:
+            workshop.runai.dev/compute: real
+          containers:
+            - name: train
+              image: registry.k8s.io/e2e-test-images/busybox:1.36.1-1
+              imagePullPolicy: IfNotPresent
+              command: ["sh", "-c", "echo real-pod-step-1; sleep 30"]
+              resources:
+                limits:
+                  nvidia.com/gpu: "1"
+        EOF
+        kubectl wait --for=condition=Ready pod/lab-real-training -n lab-simulation --timeout=180s
+        real_node="$(kubectl get pod lab-real-training -n lab-simulation -o jsonpath='{.spec.nodeName}')"
+        printf 'running:%s\n' "$real_node"
+        case "$real_node" in
+          lab-control-plane|lab-worker-1|lab-worker-2|lab-worker-3) ;;
+          *) echo "Real pod landed on ${real_node}" >&2; exit 1 ;;
+        esac
+        kubectl logs pod/lab-real-training -n lab-simulation | grep -q real-pod-step-1
+        kubectl delete pod lab-real-training -n lab-simulation --wait=true
+      args:
+        executable: /bin/bash
+      changed_when: true
+
     - name: Prove a GPU pod runs on a lab node and a KWOK GPU pod does not start a container
+      when: enable_kwok_nodes | bool
       ansible.builtin.shell: |
         set -euo pipefail
         kubectl delete pod lab-real-training lab-simulated-training -n lab-simulation --ignore-not-found --wait=true
