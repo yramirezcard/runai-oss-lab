@@ -21,8 +21,11 @@ kwokDraPlugin:
   enabled: false
 migFaker:
   enabled: false
+# Leave NVIDIA's deploy.* labels to the real GPU Operator. The status updater
+# otherwise stamps nvidia.com/gpu.deploy.device-plugin=true onto every lab node,
+# and the real device plugin selects that label.
 statusUpdater:
-  disableNodeLabeling: false
+  disableNodeLabeling: true
   image:
     pullPolicy: IfNotPresent
     repository: ghcr.io/run-ai/fake-gpu-operator/status-updater

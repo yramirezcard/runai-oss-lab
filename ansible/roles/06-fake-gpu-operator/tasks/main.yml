@@ -74,6 +74,16 @@
           - 10m
       changed_when: true
 
+    - name: Keep fake-gpu-operator from switching the binder into fake reservation mode
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ repo_root }}/scripts/configure-mixed-gpu.py"
+          - --kubeconfig
+          - "{{ lab_kubeconfig }}"
+      register: mixed_gpu
+      changed_when: "'status=changed' in mixed_gpu.stdout"
+
     - name: Wait until the lab nodes advertise eight GPUs
       ansible.builtin.command:
         argv: [python3, "{{ repo_root }}/scripts/check-capacity.py"]

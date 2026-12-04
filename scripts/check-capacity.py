@@ -25,6 +25,11 @@ for attempt in range(60):
         and n["metadata"].get("labels", {}).get("nvidia.com/gpu.count") == "8"
         and n["metadata"].get("labels", {}).get("nvidia.com/gpu.product") == "NVIDIA-H100-80GB-HBM3"
         and n["metadata"].get("labels", {}).get("nvidia.com/gpu.memory") == "81920"
+        and n["metadata"].get("labels", {}).get("nvidia.com/gpu.deploy.operands") == "false"
+        and any(
+            c.get("type") == "gpu-fractioning.nvidia.com/Ready" and c.get("status") == "True"
+            for c in n.get("status", {}).get("conditions") or []
+        )
         for n in real
     )
     simulated_ready = all(

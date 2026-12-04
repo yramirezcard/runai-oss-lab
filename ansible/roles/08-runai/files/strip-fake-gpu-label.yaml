@@ -1,0 +1,32 @@
+# fake-gpu-operator stamps run.ai/fake.gpu=true on every CPU node. The KAI
+# binder treats that label as cluster-wide and then starts every GPU
+# reservation pod as "ubuntu sleep infinity", so a fractional pod cannot bind
+# to the physical GPU. This policy drops only that label. The exporter still
+# writes nvidia.com/gpu.count, gpu.product, and gpu.memory.
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: strip-runai-fake-gpu-label
+spec:
+  failurePolicy: Fail
+  reinvocationPolicy: Never
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["nodes"]
+  mutations:
+    - patchType: JSONPatch
+      jsonPatch:
+        expression: |
+          !has(object.metadata.labels) || !("run.ai/fake.gpu" in object.metadata.labels)
+            ? []
+            : [JSONPatch{op: "remove", path: "/metadata/labels/run.ai~1fake.gpu"}]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata:
+  name: strip-runai-fake-gpu-label
+spec:
+  policyName: strip-runai-fake-gpu-label

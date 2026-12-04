@@ -33,5 +33,6 @@
       tags: [simulation, workers]
       when: enable_kwok_nodes | bool
     - {role: 06-fake-gpu-operator, tags: [simulation, fake-gpu-operator]}
+    - {role: 09-gpu-operator, tags: [gpu-operator]}
     - {role: 07-workshop, tags: [workshop]}
     - {role: 08-runai, tags: [runai]}

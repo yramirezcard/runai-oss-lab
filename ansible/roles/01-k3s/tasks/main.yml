@@ -215,7 +215,7 @@
       - --k3s-arg
       - "--node-label=run.ai/simulated-gpu-node-pool=lab@server:0"
       - --k3s-arg
-      - "--node-label=nvidia.com/gpu.deploy.device-plugin=true@server:0"
+      - "--node-label=nvidia.com/gpu.deploy.operands=false@server:0"
       - --k3s-arg
       - "--node-label=nvidia.com/gpu.present=true@server:0"
       - --k3s-arg
@@ -225,7 +225,7 @@
       - --k3s-arg
       - "--node-label=run.ai/simulated-gpu-node-pool=lab@agent:*"
       - --k3s-arg
-      - "--node-label=nvidia.com/gpu.deploy.device-plugin=true@agent:*"
+      - "--node-label=nvidia.com/gpu.deploy.operands=false@agent:*"
       - --k3s-arg
       - "--node-label=svccontroller.k3s.cattle.io/enablelb=false@agent:*"
       - --kubeconfig-update-default=false
@@ -254,6 +254,8 @@
       - "{{ k3d_worker_nodes[1] }}"
       - --worker
       - "{{ k3d_worker_nodes[2] }}"
+      - --keep
+      - "{{ k3d_gpu_node }}"
   register: align_agents
   changed_when: "'status=changed' in align_agents.stdout"
 
@@ -269,8 +271,9 @@
     that:
       - ((aligned_clusters.stdout | from_json) | selectattr('name', 'equalto', k3d_cluster_name) | list | length) == 1
       - (((aligned_clusters.stdout | from_json) | selectattr('name', 'equalto', k3d_cluster_name) | first).serversRunning | int) == (k3d_servers | int)
-      - (((aligned_clusters.stdout | from_json) | selectattr('name', 'equalto', k3d_cluster_name) | first).agentsRunning | int) == (k3d_agents | int)
-    fail_msg: The k3d cluster must have one running server and three running agents after alignment.
+      - (((aligned_clusters.stdout | from_json) | selectattr('name', 'equalto', k3d_cluster_name) | first).agentsRunning | int) >= (k3d_agents | int)
+      - (((aligned_clusters.stdout | from_json) | selectattr('name', 'equalto', k3d_cluster_name) | first).agentsRunning | int) <= ((k3d_agents | int) + 1)
+    fail_msg: The k3d cluster must keep its server, three CPU agents, and at most one GPU agent.
 
 - name: Inspect kubectl
   ansible.builtin.command:
@@ -335,8 +338,11 @@
       - node-role.kubernetes.io/runai-system=true
       - svccontroller.k3s.cattle.io/enablelb=true
       - run.ai/simulated-gpu-node-pool=lab
-      - nvidia.com/gpu.deploy.device-plugin=true
+      - nvidia.com/gpu.deploy.operands=false
       - nvidia.com/gpu.present=true
+      - feature.node.kubernetes.io/pci-10de.present=true
+      - feature.node.kubernetes.io/system-os_release.ID=ubuntu
+      - feature.node.kubernetes.io/system-os_release.VERSION_ID=22.04
       - --overwrite
   register: control_plane_label
   changed_when: "'labeled' in control_plane_label.stdout"
@@ -350,9 +356,12 @@
       - "{{ item }}"
       - workshop.runai.dev/compute=real
       - nvidia.com/gpu.present=true
+      - feature.node.kubernetes.io/pci-10de.present=true
       - svccontroller.k3s.cattle.io/enablelb=false
       - run.ai/simulated-gpu-node-pool=lab
-      - nvidia.com/gpu.deploy.device-plugin=true
+      - nvidia.com/gpu.deploy.operands=false
+      - feature.node.kubernetes.io/system-os_release.ID=ubuntu
+      - feature.node.kubernetes.io/system-os_release.VERSION_ID=22.04
       - --overwrite
   loop: "{{ k3d_worker_nodes }}"
   register: worker_label
@@ -399,3 +408,52 @@
   ansible.builtin.assert:
     that: kubelet_version.stdout == k3s_version
     fail_msg: "Control-plane kubelet is {{ kubelet_version.stdout }}, expected {{ k3s_version }}."
+
+- name: Keep the NVIDIA GPU Operator off the CPU nodes
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - label
+      - node
+      - "{{ item }}"
+      - nvidia.com/gpu.deploy.device-plugin-
+      - nvidia.com/gpu.deploy.dcgm-exporter-
+      - nvidia.com/gpu.deploy.dcgm-
+      - nvidia.com/gpu.deploy.container-toolkit-
+      - nvidia.com/gpu.deploy.driver-
+      - nvidia.com/gpu.deploy.gpu-feature-discovery-
+      - nvidia.com/gpu.deploy.operator-validator-
+      - nvidia.com/gpu.deploy.node-status-exporter-
+      - nvidia.com/gpu.deploy.client-
+      - nvidia.com/gpu.deploy.mig-manager-
+      - nvidia.com/gpu.deploy.dra-plugin-gpu-
+      - nvidia.com/gpu.deploy.compute-domain-dra-plugin-
+  loop: "{{ [k3d_server_node] + k3d_worker_nodes }}"
+  changed_when: "'not labeled' not in stdout"
+
+- name: Mark fake GPU nodes ready for Run:ai fraction checks
+  ansible.builtin.command:
+    argv:
+      - python3
+      - "{{ repo_root }}/scripts/mark-fake-gpu-nodes.py"
+      - --kubeconfig
+      - "{{ lab_kubeconfig }}"
+  register: fake_gpu_ready
+  changed_when: "'status=changed' in fake_gpu_ready.stdout"
+
+- name: Add the physical GPU node when the host has an NVIDIA device
+  become: true
+  ansible.builtin.command:
+    argv:
+      - python3
+      - "{{ repo_root }}/scripts/ensure-gpu-node.py"
+      - --cluster
+      - "{{ k3d_cluster_name }}"
+      - --node
+      - "{{ k3d_gpu_node }}"
+      - --image
+      - "rancher/k3s:{{ k3s_image_tag }}"
+      - --kubeconfig
+      - "{{ lab_kubeconfig }}"
+  register: gpu_node
+  changed_when: "'status=changed' in gpu_node.stdout"

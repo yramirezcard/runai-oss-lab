@@ -40,6 +40,9 @@ cluster:
     "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values[0]": real
     # K3s CRI socket used by fractiond for retroactive enforcement.
     kai-resource-management.kai-scheduler.gpu-fractioning.fractioningAgent.criSocketPath: /run/k3s/containerd/containerd.sock
+    # Reservation pods on the physical GPU must run the real reservation image
+    # under the nvidia runtime. An empty class leaves NVML uninitialized.
+    kai-resource-management.kai-scheduler.binder.resourceReservation.runtimeClassName: nvidia
 
 externalConnection:
   type: gatewayApi
@@ -49,6 +52,7 @@ externalConnection:
 
 prerequisites:
   gpuOperator:
+    # GPU Operator is installed as part of the brev-setup, therefore Run:ai installer must not deploy another cluster-wide operator.
     mode: skip
     version: "v26.7.1"
     customHelmValues:

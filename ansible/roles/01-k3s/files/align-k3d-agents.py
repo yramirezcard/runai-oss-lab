@@ -90,9 +90,11 @@ def main():
     parser.add_argument("--image", required=True)
     parser.add_argument("--kubeconfig", required=True)
     parser.add_argument("--worker", action="append", required=True)
+    parser.add_argument("--keep", action="append", default=[])
     args = parser.parse_args()
     os.environ["KUBECONFIG"] = args.kubeconfig
     wanted = list(dict.fromkeys(args.worker))
+    keep = set(args.keep)
     changed = False
     require_api(args.kubeconfig)
 
@@ -130,7 +132,7 @@ def main():
                 "--k3s-arg",
                 "--node-label=run.ai/simulated-gpu-node-pool=lab",
                 "--k3s-arg",
-                "--node-label=nvidia.com/gpu.deploy.device-plugin=true",
+                "--node-label=nvidia.com/gpu.deploy.operands=false",
                 "--k3s-arg",
                 "--kubelet-arg=max-pods=250",
                 "--timeout",
@@ -143,7 +145,7 @@ def main():
     require_api(args.kubeconfig)
     claimed = claimed_names(agents(args.cluster))
     for name, container in claimed.items():
-        if name in wanted:
+        if name in wanted or name in keep:
             continue
         print(f"deleting {container} ({name})")
         run(["k3d", "node", "delete", container])

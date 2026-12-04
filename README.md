@@ -37,32 +37,32 @@ One personal **Ubuntu 22.04 or 24.04 amd64 VM** hosts everything. No NVIDIA GPU 
 | CPU | **24 vCPU minimum; 32 vCPU recommended** |
 | System RAM | **64 GB minimum; 96 GB recommended** for image pulls, builds, monitoring, and headroom |
 | Disk | **250 GB provisioned**, at least **180 GiB free** before setup; fast local storage preferred |
-| NVIDIA driver | Not installed. `config.yaml` sets `gpuOperator.mode: skip`. The unused driver pin remains **615.71.09** for a later real-GPU install. |
-| NVIDIA Container Toolkit | Not installed while the NVIDIA GPU Operator is skipped. |
+| NVIDIA driver | When `/dev/nvidia0` exists, `scripts/install-gpu-userspace.sh` installs userspace **615.71.09** to match the module already loaded on the VM. Role `09-gpu-operator` installs GPU Operator `v26.7.1` with its driver container disabled, on `lab-gpu-1` only. `config.yaml` keeps `gpuOperator.mode: skip` so the Run:ai installer does not install a second, cluster-wide operator. |
+| NVIDIA Container Toolkit | Installed by that operator inside `lab-gpu-1`. CPU agents do not run it. |
 | Host capabilities | systemd, passwordless sudo for `ubuntu`, cgroup v2, Docker, and privileged containers |
 | Network | Outbound HTTPS to GitHub, GHCR, NGC/NVCR, Docker Hub, K3s, k3d, Helm, NodeSource, and npm |
 | Browser access | Authenticated personal-VM access for port 3000 including WebSockets; reachable Run:ai HTTPS hostname on 443 |
 
 Sizing rationale: the pinned upstream requirements list **10 CPU cores / 12 GB RAM / 110 GB disk** for the control plane and **10 cores / 20 GB RAM / 50 GB disk** for cluster system services. Those requirements are additive when co-located. The recommended VM adds room for Kubernetes, the website build, monitoring, cached CUDA images, and real workloads. See the [pinned infrastructure requirements](https://github.com/dsx-ai-factory/run-ai/blob/3.0.26/docs/installation-and-configuration/system-requirements/infrastructure-requirements.md). Actual combined deployment behavior remains a VM validation item.
 
-k3d runs four K3s nodes on the VM: `lab-control-plane`, `lab-worker-1`, `lab-worker-2`, and `lab-worker-3`. These nodes have real kubelets, so a scheduled pod starts and its logs are container logs. The fake-gpu device plugin advertises **8 GPUs** on each of them. KWOK adds `simulated-gpu-1`, `simulated-gpu-2`, and `simulated-gpu-3`. Each simulated node advertises **3 GPUs**, and a pod placed there does not start a container. Advertised GPU memory does not increase physical VM capacity, and these devices cannot run CUDA. The four k3d nodes are labeled `workshop.runai.dev/compute=real` and `run.ai/simulated-gpu-node-pool=lab`. ServiceLB is enabled only on the control-plane node, which publishes host ports 80 and 443.
+k3d runs four CPU nodes on the VM: `lab-control-plane`, `lab-worker-1`, `lab-worker-2`, and `lab-worker-3`. These nodes have real kubelets, so a scheduled pod starts and its logs are container logs. The fake-gpu device plugin advertises **8 GPUs** on each of them. When the host has `/dev/nvidia0`, setup adds `lab-gpu-1` (`workshop.runai.dev/compute=physical`) and the NVIDIA GPU Operator manages that node only. KWOK adds `simulated-gpu-1`, `simulated-gpu-2`, and `simulated-gpu-3`. Each simulated node advertises **3 GPUs**, and a pod placed there does not start a container. Advertised GPU memory on the CPU nodes does not increase physical VM capacity. The four CPU nodes are labeled `workshop.runai.dev/compute=real`, `run.ai/simulated-gpu-node-pool=lab`, and `nvidia.com/gpu.deploy.operands=false`. Run:ai shows Missing Prerequisites on a `nvidia.com/gpu.present=true` node that has no `gpu-fractioning.nvidia.com/Ready=True` condition. `scripts/mark-fake-gpu-nodes.py` sets that condition on the CPU nodes. Fractioning itself runs only on `lab-gpu-1`. ServiceLB is enabled only on the control-plane node, which publishes host ports 80 and 443.
 
 ### CPU-only and physical GPU behavior
 
-`CPU_ONLY_LAB=true` in `.env` is the default. That flag installs fake-gpu-operator. It does not read `config.yaml`. `gpuOperator.mode: skip` remains the installer setting that leaves out the NVIDIA GPU Operator. The `real` node label marks the four k3d nodes that execute pods. With the flag on, each k3d node advertises eight H100 GPUs and each KWOK node advertises three.
+`CPU_ONLY_LAB=true` in `.env` is the default. That flag installs fake-gpu-operator on the CPU nodes. It does not read `config.yaml`. `gpuOperator.mode: skip` keeps the Run:ai installer from installing a second GPU Operator. Role `09-gpu-operator` installs the real operator when the host device exists. The `real` label marks the four CPU nodes. With the flag on, each of those nodes advertises eight H100 GPUs and each KWOK node advertises three.
 
 | Capability | This lab |
 | --- | --- |
 | Website, Run:ai UI, governance, KAI/KRM, Workload Map scheduling | Available |
 | Eight fake GPUs on each k3d node, plus nine on the KWOK nodes | Available after the `06-fake-gpu-operator` role |
-| Real CUDA execution, GPU utilization, GPU memory enforcement | Requires a VM with a compatible GPU and `gpuOperator.mode: install` |
+| Real CUDA execution, GPU utilization, GPU memory enforcement | Available on `lab-gpu-1` after `09-gpu-operator` when the host has a GPU |
 | Fractional JobSet UI exercise targeting a physical GPU | Read the walkthrough. Submission needs a physical GPU and the real operator |
 
-Fake GPU Operator supplies simulated `nvidia.com/gpu` capacity, not NVIDIA kernel drivers or a CUDA runtime. The four k3d nodes are labeled `nvidia.com/gpu.present=true`, and the fake status exporter adds `nvidia.com/gpu.count`, `nvidia.com/gpu.product`, and `nvidia.com/gpu.memory`. The Run:ai UI lists a node from those labels. The KWOK nodes stay `nvidia.com/gpu.present=false`. The NVIDIA GPU Operator is not installed.
+Fake GPU Operator supplies simulated `nvidia.com/gpu` capacity on the CPU nodes. The four CPU nodes are labeled `nvidia.com/gpu.present=true`, and the fake status exporter adds `nvidia.com/gpu.count`, `nvidia.com/gpu.product`, and `nvidia.com/gpu.memory`. The Run:ai UI lists a node from those labels. The KWOK nodes stay `nvidia.com/gpu.present=false`. `lab-gpu-1` is left for the real operator, which writes the physical GPU's own labels.
 
-Each k3d node runs K3s with `runc`. The containerd socket paths in `config.yaml` are paths inside a k3d node, which is what a hostPath mount sees. The GPU Operator containerd settings are unused while that operator is skipped. Host-level containerd NRI is not configured for this k3d topology.
+Each k3d node runs K3s with `runc`. The containerd socket paths in `config.yaml` are paths inside a k3d node, which is what a hostPath mount sees. Role `09-gpu-operator` passes those paths to the toolkit on `lab-gpu-1`. Host-level containerd NRI is not configured for this k3d topology.
 
-Preflight retains OS/architecture, `ubuntu` user, CPU/RAM/disk, cgroup v2, and passwordless-sudo checks. It does not probe GPU model or count, and it does not require driver or toolkit binaries. The unused driver pin follows NVIDIA’s [operator-managed r615 example](https://docs.nvidia.com/dynamo/many-model-serving/build-the-kai-scheduler-and-gpu-fractioning-forks). The documented image is for Ubuntu 24.04.
+Preflight retains OS/architecture, `ubuntu` user, CPU/RAM/disk, cgroup v2, and passwordless-sudo checks. It does not probe GPU model or count, and it does not require driver or toolkit binaries. The host userspace pin follows NVIDIA’s [operator-managed r615 example](https://docs.nvidia.com/dynamo/many-model-serving/build-the-kai-scheduler-and-gpu-fractioning-forks). The documented image is for Ubuntu 24.04. The operator does not install that driver inside `lab-gpu-1`: the driver container restarts the k3d node. The toolkit is configured with `RUNTIME_RESTART_MODE=none` for the same reason.
 
 ## Prepare a Brev launchable
 
