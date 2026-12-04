@@ -31,7 +31,7 @@ export const CURRICULUM: Part[] = [
         slug: "orientation",
         title: "Your AI factory lab",
         blurb:
-          "Inspect the four k3d nodes that run pods, the three KWOK nodes, and count simulated GPU capacity with kubectl.",
+          "Inspect the five k3d nodes, the fake GPUs on the CPU nodes, and the physical L4 managed by the NVIDIA GPU Operator.",
         minutes: 5,
         hasLab: true,
         optional: false,

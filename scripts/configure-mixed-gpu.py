@@ -45,7 +45,7 @@ def nodes():
 def strip_fake_gpu_label(changed):
     for node in nodes():
         labels = node["metadata"].get("labels") or {}
-        if labels.get("workshop.runai.dev/compute") != "real":
+        if labels.get("workshop.runai.dev/compute") != "cpu":
             continue
         if labels.get(FAKE_GPU_LABEL) != "true":
             continue

@@ -124,7 +124,7 @@ def main():
                 "--k3s-arg",
                 f"--node-name={worker}",
                 "--k3s-arg",
-                "--node-label=workshop.runai.dev/compute=real",
+                "--node-label=workshop.runai.dev/compute=cpu",
                 "--k3s-arg",
                 "--node-label=svccontroller.k3s.cattle.io/enablelb=false",
                 "--k3s-arg",

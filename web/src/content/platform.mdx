@@ -149,7 +149,7 @@ This sample prints a message and waits for up to 30 minutes so you have time to 
 - Use the existing **research** project, or another lab project with access to the physical NVIDIA GPU's node pool. It needs at least **0.5 GPU quota** in that pool and enough remaining CPU and memory quota for both Pods.
 - Ensure at least half of the real GPU's memory capacity is available for allocation and the installed fractioning components are ready. If the earlier `jobset-sample` still occupies the real GPU, stop that earlier exercise workload before continuing. Leave other users' workloads running.
 
-The manifest selects `workshop.runai.dev/compute: real`. Both Pods must fit on the physical GPU node; the nine simulated GPUs cannot satisfy this selector.
+The manifest selects `workshop.runai.dev/compute: gpu`. Both Pods must fit on `lab-gpu-1`; the fake GPUs on the CPU nodes cannot run this CUDA workload.
 
 ### Step 1: inspect the project's capacity — KRM
 
@@ -196,7 +196,7 @@ spec:
               restartPolicy: Never
               runtimeClassName: nvidia
               nodeSelector:
-                workshop.runai.dev/compute: real
+                workshop.runai.dev/compute: gpu
               containers:
                 - name: leader
                   image: nvcr.io/nvidia/cuda:13.4.0-devel-ubuntu24.04
@@ -224,7 +224,7 @@ spec:
               restartPolicy: Never
               runtimeClassName: nvidia
               nodeSelector:
-                workshop.runai.dev/compute: real
+                workshop.runai.dev/compute: gpu
               containers:
                 - name: worker
                   image: nvcr.io/nvidia/cuda:13.4.0-devel-ubuntu24.04

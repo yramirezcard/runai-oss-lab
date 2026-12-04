@@ -209,7 +209,7 @@
       - --k3s-arg
       - "--node-name={{ k3d_worker_nodes[2] }}@agent:2"
       - --k3s-arg
-      - "--node-label=workshop.runai.dev/compute=real@server:0"
+      - "--node-label=workshop.runai.dev/compute=cpu@server:0"
       - --k3s-arg
       - "--node-label=svccontroller.k3s.cattle.io/enablelb=true@server:0"
       - --k3s-arg
@@ -219,7 +219,7 @@
       - --k3s-arg
       - "--node-label=nvidia.com/gpu.present=true@server:0"
       - --k3s-arg
-      - "--node-label=workshop.runai.dev/compute=real@agent:*"
+      - "--node-label=workshop.runai.dev/compute=cpu@agent:*"
       - --k3s-arg
       - "--node-label=nvidia.com/gpu.present=true@agent:*"
       - --k3s-arg
@@ -334,7 +334,7 @@
       - label
       - node
       - "{{ k3d_server_node }}"
-      - workshop.runai.dev/compute=real
+      - workshop.runai.dev/compute=cpu
       - node-role.kubernetes.io/runai-system=true
       - svccontroller.k3s.cattle.io/enablelb=true
       - run.ai/simulated-gpu-node-pool=lab
@@ -354,7 +354,7 @@
       - label
       - node
       - "{{ item }}"
-      - workshop.runai.dev/compute=real
+      - workshop.runai.dev/compute=cpu
       - nvidia.com/gpu.present=true
       - feature.node.kubernetes.io/pci-10de.present=true
       - svccontroller.k3s.cattle.io/enablelb=false

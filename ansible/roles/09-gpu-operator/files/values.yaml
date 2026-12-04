@@ -1,10 +1,10 @@
 # Real GPU Operator for the one k3d agent labeled
-# workshop.runai.dev/compute=physical. CPU agents are labeled
+# workshop.runai.dev/compute=gpu. CPU agents are labeled
 # nvidia.com/gpu.deploy.operands=false and keep fake-gpu-operator.
 operator:
   nodeSelector:
     kubernetes.io/os: linux
-    workshop.runai.dev/compute: real
+    workshop.runai.dev/compute: cpu
 # The driver container runs with hostPID inside the k3d node and that node's
 # entrypoint exits when the installer reloads the driver. The host already
 # has the open 615.71.09 module loaded. scripts/install-gpu-userspace.sh
@@ -73,7 +73,7 @@ psa:
 node-feature-discovery:
   master:
     nodeSelector:
-      workshop.runai.dev/compute: real
+      workshop.runai.dev/compute: cpu
   worker:
     affinity:
       nodeAffinity:
@@ -83,4 +83,4 @@ node-feature-discovery:
                 - key: workshop.runai.dev/compute
                   operator: In
                   values:
-                    - physical
+                    - gpu

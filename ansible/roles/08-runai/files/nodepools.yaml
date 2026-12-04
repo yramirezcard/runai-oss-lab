@@ -5,7 +5,7 @@ metadata:
   name: fake-gpu
 spec:
   labelKey: workshop.runai.dev/compute
-  labelValue: real
+  labelValue: cpu
 ---
 apiVersion: kai.resources/v1alpha1
 kind: NodePool
@@ -13,4 +13,4 @@ metadata:
   name: real-gpu
 spec:
   labelKey: workshop.runai.dev/compute
-  labelValue: physical
+  labelValue: gpu

@@ -14,7 +14,7 @@ for attempt in range(60):
         for n in nodes
         if n["metadata"].get("labels", {}).get("workshop.runai.dev/compute") == value
     ]
-    real = by_label("real")
+    real = by_label("cpu")
     simulated = by_label("simulated")
     real_names = {n["metadata"]["name"] for n in real}
     simulated_names = {n["metadata"]["name"] for n in simulated}

@@ -30,7 +30,7 @@
       - --type
       - merge
       - -p
-      - '{"spec":{"template":{"spec":{"nodeSelector":{"workshop.runai.dev/compute":"real"}}}}}'
+      - '{"spec":{"template":{"spec":{"nodeSelector":{"workshop.runai.dev/compute":"cpu"}}}}}'
   register: kwok_pin
   changed_when: "'patched' in kwok_pin.stdout"
 

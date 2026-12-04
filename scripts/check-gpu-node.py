@@ -43,7 +43,7 @@ def ready():
         count = 0
     return (
         count >= 1
-        and labels.get("workshop.runai.dev/compute") == "physical"
+        and labels.get("workshop.runai.dev/compute") == "gpu"
         and labels.get("run.ai/simulated-gpu-node-pool") in (None, "")
         and labels.get("nvidia.com/gpu.deploy.operands") != "false"
         and labels.get("nvidia.com/gpu.present") == "true"
@@ -62,7 +62,7 @@ spec:
   restartPolicy: Never
   runtimeClassName: nvidia
   nodeSelector:
-    workshop.runai.dev/compute: physical
+    workshop.runai.dev/compute: gpu
   containers:
     - name: smi
       image: {IMAGE}

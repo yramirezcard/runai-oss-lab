@@ -216,7 +216,7 @@ def sanitize_cmd(cmd, node):
         kept.append(arg)
     required = [
         f"--node-name={node}",
-        "--node-label=workshop.runai.dev/compute=physical",
+        "--node-label=workshop.runai.dev/compute=gpu",
         "--node-label=svccontroller.k3s.cattle.io/enablelb=false",
         "--node-label=nvidia.com/gpu.present=true",
         "--kubelet-arg=max-pods=250",
@@ -375,7 +375,7 @@ def create_node(cluster, node, image):
         "--role", "agent",
         "--image", image,
         "--k3s-arg", f"--node-name={node}",
-        "--k3s-arg", "--node-label=workshop.runai.dev/compute=physical",
+        "--k3s-arg", "--node-label=workshop.runai.dev/compute=gpu",
         "--k3s-arg", "--node-label=svccontroller.k3s.cattle.io/enablelb=false",
         "--k3s-arg", "--kubelet-arg=max-pods=250",
         "--timeout", "15m",
@@ -386,7 +386,7 @@ def create_node(cluster, node, image):
 def label_node(node):
     run([
         "kubectl", "label", "node", node,
-        "workshop.runai.dev/compute=physical",
+        "workshop.runai.dev/compute=gpu",
         "svccontroller.k3s.cattle.io/enablelb=false",
         "feature.node.kubernetes.io/system-os_release.ID=ubuntu",
         "feature.node.kubernetes.io/system-os_release.VERSION_ID=22.04",

@@ -8,7 +8,7 @@ pull secret, drops the zero-replica gpu-operator placeholder, and pins
 Deployments and StatefulSets to a real k3d node.
 
 The device-plugin and nvidia-dcgm-exporter DaemonSets are pinned to
-workshop.runai.dev/compute=real and that selector replaces the chart's
+workshop.runai.dev/compute=cpu and that selector replaces the chart's
 nvidia.com/gpu.deploy.* selector. The physical GPU node also receives those
 deploy labels from the NVIDIA GPU Operator, and both plugins register
 nvidia.com/gpu. The chart selector would run the fake plugin on the physical
@@ -65,6 +65,6 @@ for doc in yaml.safe_load_all(sys.stdin):
         ):
             # Replace, so a chart selector of nvidia.com/gpu.deploy.device-plugin
             # cannot pull the fake plugin onto the physical GPU node.
-            pod["nodeSelector"] = {"workshop.runai.dev/compute": "real"}
+            pod["nodeSelector"] = {"workshop.runai.dev/compute": "cpu"}
     out.append(doc)
 yaml.safe_dump_all(out, sys.stdout, sort_keys=False)

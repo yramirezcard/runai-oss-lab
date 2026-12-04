@@ -20,7 +20,7 @@
           - jsonpath={.metadata.labels.workshop\.runai\.dev/compute}
       register: gpu_node_class
       changed_when: false
-      failed_when: gpu_node_class.stdout != "physical"
+      failed_when: gpu_node_class.stdout != "gpu"
 
     - name: Allow privileged GPU operands
       ansible.builtin.command:

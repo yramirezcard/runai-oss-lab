@@ -13,10 +13,10 @@ controlPlane:
 
   version: "3.0.26" # Workshop pin
   customHelmValues:
-    # Keep platform components off simulated KWOK nodes.
+    # Keep platform components on the CPU nodes, off the GPU node and simulated nodes.
     "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].key": workshop.runai.dev/compute
     "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].operator": In
-    "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values[0]": real
+    "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values[0]": cpu
     supportEntitled: false # Support-Entitled Release only
     telemetryService.enabled: false # Support-Entitled Release only
     #telemetryService.telemetryAuth.token: <SERVICE_API_KEY> # Optional
@@ -37,7 +37,7 @@ cluster:
   customHelmValues:
     "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].key": workshop.runai.dev/compute
     "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].operator": In
-    "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values[0]": real
+    "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values[0]": cpu
     # K3s CRI socket used by fractiond for retroactive enforcement.
     kai-resource-management.kai-scheduler.gpu-fractioning.fractioningAgent.criSocketPath: /run/k3s/containerd/containerd.sock
     # Reservation pods on the physical GPU must run the real reservation image
