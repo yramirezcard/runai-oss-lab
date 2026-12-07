@@ -12,54 +12,55 @@ The platform adds the services teams need to manage access, govern submissions, 
 
 <RunaiPlatformCapabilities />
 
+This lesson signs you in and reads who may use a project. Workload policies and a distributed submission are the next lesson. Reporting follows that.
+
 ## 3. Prepare the UI and CLI
 
-Start with the connected Run:ai installation from the installation lesson and your existing platform account. Use the existing lab project. Most steps inspect configuration; the workload-management tutorial creates one small JobSet through the UI and includes steps to stop and delete it. Administrator views require the corresponding permissions.
+Sign in to the UI and the researcher CLI with the administrator created during installation. The next lessons reuse this sign-in for projects, workload registration, and reports.
 
 <AppLaunchButton label="Open the Run:ai UI" />
 
-The researcher CLI is a separate binary from `runai-installer`. In the UI, open **Help (?) → Researcher Command Line Interface**, choose the lab cluster and the operating system of the terminal where you will run it, then follow the displayed installation instructions. The platform supplies its matching CLI and connection settings.
+Setup already trusts the lab CA on this VM: it installs `ca.crt` as `/usr/local/share/ca-certificates/runai-lab-local-ca.crt` and refreshes the system trust store. The embedded terminal can reach `https://runai.brev.cloud` with that trust in place. A browser on your own computer still uses the hosts entry and CA trust from the installation lesson.
 
-For the embedded Brev terminal, choose Linux. For a terminal on your own computer, choose that computer's operating system. Use that same terminal for the commands below.
+The researcher CLI is already installed on this VM and pointed at this control plane. Confirm the binary:
 
-The control plane certificate is signed by this lab's local CA, `ca.crt`, in the workshop workspace. That issuer is not in the VM trust store, so the UI installer command fails with `SSL certificate problem: unable to get local issuer certificate`. Trust the lab CA once in the embedded terminal, then run the Linux installer command from the UI:
-
-```bash
-sudo cp "$HOME/runai-oss-labs/ca.crt" /usr/local/share/ca-certificates/runai-lab-local-ca.crt
-sudo update-ca-certificates
-```
-
-A terminal on your own computer needs the same CA before its installer command can verify `runai.brev.cloud`. Copy `ca.crt` from the VM and add it to that computer's trust store.
-
-Verify the installed researcher CLI:
-
-```bash
+```bash shell="CLI version"
 runai version
 ```
 
-On your own computer, sign in using the browser flow:
+### Retrieve the administrator username and password
 
-```bash
-runai login
+Read the same objects as in the installation lesson. The username is the full sign-in address.
+
+```bash shell="Username"
+kubectl get configmap runai-backend-tenants-manager -n runai-backend -o jsonpath='{.data.ADMIN_USERNAME}'
 ```
 
-In the embedded VM terminal, use the local-account flow instead: replace the email below with your Run:ai username and enter the password at the prompt. An SSO account can use `runai login sso` for the remote-browser flow. Complete the login method that matches your account and terminal.
-
-```bash
-runai login user -u 'your-runai-user@example.com'
+```bash shell="Password"
+kubectl get secret runai-backend-gen-tenants-manager -n runai-backend -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d
 ```
 
-Confirm which identity the CLI uses:
+### Reuse them in the next cell
 
-```bash
-runai whoami
+Each **Run** cell starts a new shell, so a variable from one cell is gone in the next. This cell reads those two objects again, prints the values, and writes them to `~/.runai-lab-login`. The following cell sources that file and passes `$USERNAME` and `$PASSWORD` to `runai login user`. Quote both with double quotes so the shell expands them. The username is already the full address.
+
+```bash shell="Save sign-in"
+set -euo pipefail
+USERNAME=$(kubectl get configmap runai-backend-tenants-manager -n runai-backend -o jsonpath='{.data.ADMIN_USERNAME}')
+PASSWORD=$(kubectl get secret runai-backend-gen-tenants-manager -n runai-backend -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d)
+umask 077
+printf 'USERNAME=%q\nPASSWORD=%q\n' "$USERNAME" "$PASSWORD" > "$HOME/.runai-lab-login"
+chmod 600 "$HOME/.runai-lab-login"
+printf 'Username: %s\nPassword: %s\n' "$USERNAME" "$PASSWORD"
 ```
 
-List connected clusters visible to that identity:
-
-```bash
-runai cluster list
+```bash shell="CLI login"
+set -euo pipefail
+source "$HOME/.runai-lab-login"
+runai login user -u "$USERNAME" -p "$PASSWORD"
 ```
+
+The password flag is how a Run cell signs in: the cell has no interactive password prompt. Sign in to the UI with the same username and password. If you already replaced the generated password in the UI, use that password for both the UI and `-p`.
 
 ## 4. Identity and access: who may use a project?
 
@@ -71,19 +72,31 @@ runai cluster list
 2. With administrator permissions, open **Access → Access rules**. Choose an existing rule and identify its subject, role, scope, and synchronization status.
 3. Open **Organization → Projects**, select the lab cluster, and inspect one project's department and node-pool quotas. Compare its subjects with the access rules you just read.
 
-For example, a researcher role scoped to `research` grants the role's actions within that scope. It does not itself reserve GPUs. KRM and KAI handle the project's entitlement and allocation; Run:ai's identity and authorization services govern access to the platform resources.
+For example, an AI practitioner role scoped to `interns` grants that role's actions within the project. It does not itself reserve GPUs. KRM and KAI handle the project's entitlement and allocation; Run:ai's identity and authorization services govern access to the platform resources.
 
 ### In the CLI
 
+Confirm which identity the CLI uses:
+
+```bash shell="Who am I"
+runai whoami
+```
+
+List connected clusters visible to that identity:
+
+```bash shell="Clusters"
+runai cluster list
+```
+
 List the projects available to your signed-in identity:
 
-```bash
+```bash shell="Projects"
 runai project list
 ```
 
 Read their platform representation, including the configuration returned by this installation:
 
-```bash
+```bash shell="Project YAML"
 runai project list --yaml
 ```
 
@@ -91,242 +104,25 @@ runai project list --yaml
 
 [Authentication and authorization](https://docs.nvidia.com/run-ai/self-hosted/documentation/platform-management/authentication/overview) · [Access rules](https://docs.nvidia.com/run-ai/self-hosted/v3.0/documentation/platform-management/authentication/access-rules)
 
-## 5. Policies and rules: what may a workload request?
+## 5. Optional: local users and access rules
 
-Run:ai workload policies govern submission fields. They can suggest defaults, enforce constraints, and impose assets at organizational scopes. Scheduling rules add restrictions such as workload duration, idle-GPU time, and node affinity. These differ from a queue quota: a quota describes a team's capacity entitlement; a workload policy constrains an individual submission.
-
-### In the UI
-
-1. Open **Policies → Workload policies**. For an existing native workload policy, select **VIEW POLICY**.
-2. Identify a parameter's **Default**, **Rule**, and **Source**. The source shows where an inherited setting originates.
-3. In **Organization → Projects**, inspect the project's workload-duration, idle-GPU, and node-type settings where configured.
-
-If no workload policies exist, inspect the **+NEW POLICY** form, choose your project and native **Workspace** type, and open **+POLICY YAML**. Read this example, then leave the form without saving:
-
-```yaml
-defaults:
-  compute:
-    cpuCoreRequest: 1
-rules:
-  compute:
-    gpuDevicesRequest:
-      max: 1
-```
-
-The example suggests one CPU core and caps a workspace's device request at one GPU. It neither reserves that GPU nor sets a GPU-memory fraction. A request for two devices violates this rule before scheduling; an accepted request can still wait for capacity.
-
-Native workload policies and policies for supported workload types use different formats. Registering a Karta for a new type supplies structural knowledge; policy support additionally requires the platform's policy-field mapping. Do not paste this native Workspace YAML into a policy for JobSet.
-
-### In the CLI
-
-Inspect the submission interface for the same native workload type:
-
-```bash
-runai workspace submit --help
-```
-
-Find `--cpu-core-request`, `--gpu-devices-request`, `--gpu-memory-request`, `--gpu-portion-request`, and `--environment`. These connect a researcher's request to policy-controlled fields, fractioning, and reusable assets. UI and CLI submissions through the control plane are subject to the applicable platform policies.
-
-In this release, **native workload policies are stored and enforced in the control plane**. A direct `kubectl` submission uses a different admission path; do not assume it receives those same policies. The cluster's `runtime-rules` service handles supported duration and idle-time limits after a workload starts. New scheduling rules do not retroactively apply to existing workloads.
-
-**Observe:** explain why “submission rejected by policy” and “accepted workload waiting for quota or placement” require different investigations.
-
-[Policies and rules](https://docs.nvidia.com/run-ai/self-hosted/documentation/platform-management/policies/policies-and-rules) · [Native workload policies](https://github.com/dsx-ai-factory/run-ai/blob/3.0.26/docs/platform-management/policies/native-workload-policies.md) · [Scheduling rules](https://github.com/dsx-ai-factory/run-ai/blob/3.0.26/docs/platform-management/policies/scheduling-rules.md)
-
-## 6. Workload management: connect the four modules
-
-### Scenario: inspect a small distributed workload
-
-Your research team wants to check how Run:ai handles a workload with a **leader** and a **worker** before running a training job. Each Pod requests **25% of one GPU's memory**. You will submit a small JobSet, follow its structure and placement in the UI, and release its resources when finished.
-
-This sample prints a message and waits for up to 30 minutes so you have time to inspect it. It does not train a model or generate GPU load. The two Pods together request **0.5 GPU-equivalents of memory capacity**, with 0.1 CPU core and 128 MiB of CPU memory requested per Pod.
-
-### Before you start
-
-- Sign in to the Run:ai UI with permission to view the lab project and create, inspect, stop, and delete its workloads.
-- Complete the [JobSet registration and controller installation in the Workload Map lesson](/learn/workload-map). The JobSet workload type and its Karta must be ready in the lab cluster.
-- **CPU-only VM:** read this fractional JobSet walkthrough but skip submission; it targets physical GPU capacity.
-- Use the existing **research** project, or another lab project with access to the physical NVIDIA GPU's node pool. It needs at least **0.5 GPU quota** in that pool and enough remaining CPU and memory quota for both Pods.
-- Ensure at least half of the real GPU's memory capacity is available for allocation and the installed fractioning components are ready. If the earlier `jobset-sample` still occupies the real GPU, stop that earlier exercise workload before continuing. Leave other users' workloads running.
-
-The manifest selects `workshop.runai.dev/compute: gpu`. Both Pods must fit on `lab-gpu-1`; the fake GPUs on the CPU nodes cannot run this CUDA workload.
-
-### Step 1: inspect the project's capacity — KRM
-
-1. Go to **Organization → Projects** and select the lab **cluster**.
-2. Find **research**. Note its **Department**, **GPU quota**, and **Allocated GPUs**.
-3. Click the value in **Node pool(s)** to open the pool allocation details. Locate the pool containing the physical NVIDIA GPU.
-4. Read that pool's **GPU quota**, **Allocated GPUs**, **Max GPU devices allocation**, and **Over-quota weight**, where available. The quota and available physical memory must allow the sample's total request of 0.5.
-5. Close the pool details and keep the project name for submission.
-
-**What to observe:** KRM supplies the project's entitlement and eligible placement context. A project's total quota across several pools does not guarantee available capacity in the pool containing the real GPU. The Run:ai project view exposes this organizational configuration; its underlying queues are Kubernetes objects rather than a separate UI step in this tutorial.
-
-### Step 2: submit the sample through Run:ai
-
-1. Go to **Workload manager → Workloads**.
-2. Click **+ NEW WORKLOAD → Via YAML**.
-3. Select the lab **cluster**. Hover over **Supported workload types** and confirm **JobSet** is available.
-4. Paste the manifest below into the YAML editor.
-5. Select **research** as the **project**. The manifest intentionally omits `metadata.namespace`; Run:ai uses the project selected in the form.
-6. Read the displayed **priority** and **preemptibility**. Keep the registered workload type's defaults and note the values for the next steps.
-7. Click **CREATE WORKLOAD**.
-
-If **Via YAML** is unavailable, an administrator can enable it under **General settings → Workloads → Submit supported workload types via YAML**. If JobSet is missing or unready, finish its registration and controller checks in the Workload Map lesson before submitting.
-
-```yaml
-apiVersion: jobset.x-k8s.io/v1alpha2
-kind: JobSet
-metadata:
-  name: module-ui-tour
-spec:
-  replicatedJobs:
-    - name: leader
-      replicas: 1
-      template:
-        spec:
-          parallelism: 1
-          completions: 1
-          backoffLimit: 0
-          activeDeadlineSeconds: 1800
-          template:
-            metadata:
-              annotations:
-                gpu-fraction: "0.25"
-            spec:
-              restartPolicy: Never
-              runtimeClassName: nvidia
-              nodeSelector:
-                workshop.runai.dev/compute: gpu
-              containers:
-                - name: leader
-                  image: nvcr.io/nvidia/cuda:13.4.0-devel-ubuntu24.04
-                  command: ["/bin/bash", "-lc"]
-                  args: ["echo 'Leader container started'; sleep 1800"]
-                  resources:
-                    requests:
-                      cpu: 100m
-                      memory: 128Mi
-                    limits:
-                      memory: 256Mi
-    - name: worker
-      replicas: 1
-      template:
-        spec:
-          parallelism: 1
-          completions: 1
-          backoffLimit: 0
-          activeDeadlineSeconds: 1800
-          template:
-            metadata:
-              annotations:
-                gpu-fraction: "0.25"
-            spec:
-              restartPolicy: Never
-              runtimeClassName: nvidia
-              nodeSelector:
-                workshop.runai.dev/compute: gpu
-              containers:
-                - name: worker
-                  image: nvcr.io/nvidia/cuda:13.4.0-devel-ubuntu24.04
-                  command: ["/bin/bash", "-lc"]
-                  args: ["echo 'Worker container started'; sleep 1800"]
-                  resources:
-                    requests:
-                      cpu: 100m
-                      memory: 128Mi
-                    limits:
-                      memory: 256Mi
-```
-
-The `gpu-fraction` annotation belongs on each **Pod template**. It requests a portion of GPU memory; it does not promise 25% of compute throughput. There is no whole-device `nvidia.com/gpu` request in this fractional example. `activeDeadlineSeconds` bounds each Job's lifetime, including time spent waiting, so complete the observations before the deadline.
-
-### Step 3: explore the workload's hierarchy — Workload Map
-
-1. Return to **Workload manager → Workloads**, filter **Project** to **research**, and find **module-ui-tour**.
-2. Use **COLUMNS** to display **Type**, **Category**, **Priority**, **Preemptibility**, **Status**, and **Running/requested pods**.
-3. Select the row and click **SHOW DETAILS** in the action bar.
-4. Open **Structure**. Locate the root JobSet and expand the child elements where needed. Trace the `leader` and `worker` roles to their Job elements; select each element to inspect its Pods. Expect **one Pod per role**, two Pods in total, once the controller has reconciled the workload.
-5. Click an element's **Maximize view** icon to open the expanded structure view. Select the root and open **YAML** in the context panel. Compare `replicatedJobs`, `replicas`, and `parallelism` with the manifest you submitted.
-6. Select a child element and compare its **Pods** and **YAML** views. Follow the same role from the declared structure to a live Pod.
-
-**What to observe:** the Karta from the previous lesson tells Run:ai how to read JobSet structure, desired counts, and status. The **Structure** view is the platform's presentation of that knowledge. The JobSet and Job controllers still create the child resources; the Karta does not create Pods. You inspect the resulting workload elements here; Karta registration remains part of the earlier lesson.
-
-### Step 4: follow scheduling and placement — KAI Scheduler
-
-1. In the workload details, open **Event history**. Read the sequence of lifecycle events and any scheduling messages.
-2. Open **Pods**. For each Pod, read **Status**, **Node**, and **Node pool**. Both must use the real GPU node selected by the manifest.
-3. Compare the workload's **Priority** and **Preemptibility** with the defaults you recorded during submission.
-4. Return to **Organization → Projects**, open the same node-pool allocation details, and compare **Allocated GPUs** with your starting observation. With both Pods allocated and no other allocation changes, the sample contributes 0.5 GPU-equivalents.
-5. Return to the sample's details for the remaining observations.
-
-**What to observe:** KAI Scheduler uses the queue entitlement, scheduling-group constraints, priority, and node fit to decide placement. Run:ai exposes the outcome as workload events, Pod placement, and allocation accounting. The UI does not require you to edit a Queue or PodGroup.
-
-If the workload remains **Pending** after about two minutes, inspect its events and project capacity. Check the real node's free fractional capacity, the project's entitlement in that pool, and applicable constraints. A large simulated fleet cannot resolve a shortage on the required real node. **Initializing** with image-pull errors instead points to registry access or image availability. Do not change quotas or preempt other users just to force the sample to run.
-
-### Step 5: inspect fractional allocation — GPU Fractioning Operator
-
-1. In **Pods**, compare each Pod's **GPU memory allocation** with its 0.25 request. The displayed unit may be a portion or an absolute memory amount; each request represents one quarter of the selected device's memory.
-2. In **Structure**, select the leader or worker Job element and open **YAML**. Locate `gpu-fraction: "0.25"` under `spec.template.metadata.annotations`. Compare this live Job template with the template submitted inside the JobSet.
-3. Open **Metrics → Resource utilization**. Select a recent time range covering the sample and inspect **GPU utilization** and **GPU memory utilization**. Allow time for metrics collection; an empty chart is not a zero measurement.
-4. Open **Logs** and select each Pod and its container. Look for **Leader container started** and **Worker container started** while the containers are running.
-
-**What to observe:** KAI selects the device and fractional allocation; GPU Fractioning Operator applies the memory boundary on the supported real node. Run:ai connects the request, live allocation, and measurements in one workload view. This sample mostly sleeps, so low GPU utilization is expected even while memory capacity is allocated.
-
-The allocation and YAML views show configuration and accounting. They do not prove that an excessive CUDA allocation would be denied. The log messages show that these containers executed on the real node; they do not demonstrate GPU computation. Use the GPU Fractioning lesson's runtime checks to investigate enforcement separately.
-
-### Compare the platform view in the CLI
-
-Keep the sample running while you inspect its platform registration and workload entry from the terminal.
-
-List the registered workload types and find JobSet:
-
-```bash
-runai workload-type list
-```
-
-List workloads across the projects your identity may access, then match **module-ui-tour** and its project with the UI:
-
-```bash
-runai workload list -A
-```
-
-The UI's **Structure** and **YAML** views remain the focus for tracing this supported workload type. Native workspace, training, and inference workloads have their own CLI workflows; do not treat this JobSet as a native workspace.
-
-### Step 6: release the sample's resources
-
-1. Go to **Workload manager → Workloads** and filter to your project and **module-ui-tour**.
-2. Select only that workload and click **STOP**. Complete any confirmation shown.
-3. Refresh until the sample's Pods are no longer running. Recheck the project's pool allocation: the sample's fractional allocation should be released.
-4. Select **module-ui-tour**, click **DELETE**, and confirm deletion. The record moves to **Deleted workloads**; this does not mean its Pods are still running.
-
-If the Job deadline has already expired, the workload may be failed and its resources already released. Delete its record to finish cleanup. To repeat the walkthrough, submit the manifest again after removing the previous sample. Preserve the project, its quotas, the JobSet controller, and the registered Karta for later exploration.
-
-You have followed one workload through **KRM's project entitlement → Workload Map's structural view → KAI's placement decisions → GPU Fractioning Operator's memory allocation**, using Run:ai's UI to connect the objects and observations.
-
-[Submit via YAML](https://github.com/dsx-ai-factory/run-ai/blob/3.0.26/docs/workloads-in-nvidia-run-ai/submit-via-yaml.md) · [Workload details and Structure view](https://github.com/dsx-ai-factory/run-ai/blob/3.0.26/docs/workloads-in-nvidia-run-ai/workloads.md) · [Project pool quotas](https://github.com/dsx-ai-factory/run-ai/blob/3.0.26/docs/platform-management/aiinitiatives/organization/projects.md) · [GPU memory fractions](https://github.com/dsx-ai-factory/run-ai/blob/3.0.26/docs/platform-management/runai-scheduler/resource-optimization/memory-fractions.md)
-
-## 7. Reporting: how was capacity consumed?
-
-Run:ai adds historical consumption reporting by organizational unit around the modules' scheduling and runtime signals. Reports cover GPU, CPU, and CPU-memory consumption, with collection periods, filters, segmentation, and CSV downloads. Allocation and physical utilization describe different things: a workload may hold a GPU while doing no computation.
+Create a local user and an access rule for the **llm** project. Stay signed in as the administrator while you do this. The new user receives the **AI practitioner** role in that project: the role can create, edit, and delete workloads in the scope, and it leaves the project's GPU quota unchanged. The **llm** project is the `runai-llm` namespace.
 
 ### In the UI
 
-1. Open **Analytics → Reports**. Select an existing report you may access and inspect its collection period, type, creator, and status.
-2. If its status is **Ready**, select that single report and click **DOWNLOAD CSV**. Compare its project or department segmentation with the organization you inspected earlier.
-3. To explore a report definition, open **+NEW REPORT**, choose a collection period covering existing activity, filter by your project or department, and inspect **Segment by**. Cancel the form after inspecting it.
+1. Open **Access → Users**.
+2. Click **+ NEW LOCAL USER**.
+3. Enter the email `alice@run.ai`. First name and last name are optional.
+4. Leave the email invitation unchecked. This lab does not send invitation mail.
+5. Click **CREATE**.
+6. Copy the temporary password shown on the confirmation. It is visible only this once, and the user must change it at first sign-in.
+7. Click **ADD ACCESS RULES**.
+8. Select the role **AI practitioner**.
+9. Select the **llm** project as the scope. If the picker also offers the department, choose the project so the rule stays on **llm**.
+10. Click **SAVE RULE**, then **CLOSE**.
 
-Self-hosted reporting requires configured **S3-compatible storage**. If Reports is absent, record that prerequisite instead of changing backend configuration during this walkthrough. If no reports exist, inspect the new-report form; if no projects or historical samples exist, there is no meaningful consumption result to inspect yet. Report visibility also depends on your permissions.
+If you closed the confirmation with **DONE** before adding the rule, select `alice@run.ai` in the users table, click **ACCESS RULES**, then **+ ACCESS RULE**, and apply the same role and project scope.
 
-### In the CLI
+Open **Access → Access rules** and find the new row. The subject is `alice@run.ai`, the role is **AI practitioner**, and the scope is the **llm** project.
 
-Inspect the current node inventory through the same platform:
-
-```bash
-runai node list --json
-```
-
-Compare the nodes and GPU inventory with the UI's **Resources → Nodes** view. This is a current inventory snapshot. Historical consumption CSVs use the **Reports UI or Reports API** in this release. The experimental `runai report metrics` command manages CLI metrics logs; it is a separate feature.
-
-On this mixed lab, use measurements from the physical NVIDIA GPU for physical utilization claims. Synthetic allocations on KWOK nodes do not establish GPU work or throughput.
-
-[Reports](https://docs.nvidia.com/run-ai/self-hosted/documentation/platform-management/monitor-performance/reports) · [Metrics-service implementation](https://github.com/dsx-ai-factory/run-ai/tree/3.0.26/control-plane/metrics-service) · [CLI reference](https://github.com/dsx-ai-factory/run-ai/tree/3.0.26/docs/reference/cli)
+[Users](https://docs.nvidia.com/run-ai/self-hosted/documentation/platform-management/authentication/users) · [Roles](https://docs.nvidia.com/run-ai/self-hosted/documentation/platform-management/authentication/roles) · [Access rules](https://docs.nvidia.com/run-ai/self-hosted/documentation/platform-management/authentication/access-rules)

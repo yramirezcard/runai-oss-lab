@@ -5,6 +5,7 @@ import hljs from "highlight.js/lib/core";
 import bash from "highlight.js/lib/languages/bash";
 import yaml from "highlight.js/lib/languages/yaml";
 import json from "highlight.js/lib/languages/json";
+import { highlightCellOutput, type OutputKind } from "@/lib/outputHighlight";
 // Token colors come from theme-adaptive CSS in globals.css (.hljs-*), not a fixed hljs theme.
 
 hljs.registerLanguage("bash", bash);
@@ -27,6 +28,82 @@ function hasCommand(text: string) {
 }
 
 type OutputChunk = { stream: "stdout" | "stderr" | "system"; text: string };
+
+function mergeChunks(chunks: OutputChunk[]) {
+  const groups: OutputChunk[] = [];
+  for (const chunk of chunks) {
+    const last = groups[groups.length - 1];
+    if (last && last.stream === chunk.stream) last.text += chunk.text;
+    else groups.push({ stream: chunk.stream, text: chunk.text });
+  }
+  return groups;
+}
+
+function CellOutput({
+  chunks,
+  running,
+  failure,
+  exit,
+}: {
+  chunks: OutputChunk[];
+  running: boolean;
+  failure: string | null;
+  exit: number | null | undefined;
+}) {
+  const groups = mergeChunks(chunks);
+  const rendered = groups.map((group, index) => {
+    if (group.stream !== "stdout") {
+      return {
+        kind: "text" as OutputKind,
+        node: (
+          <span
+            key={index}
+            className={
+              group.stream === "stderr" ? "text-red-400" : "text-[var(--color-fg-mut)]"
+            }
+          >
+            {group.text}
+          </span>
+        ),
+      };
+    }
+    const highlighted = highlightCellOutput(group.text);
+    return {
+      kind: highlighted.kind,
+      node: (
+        <span key={index} className="hljs" dangerouslySetInnerHTML={{ __html: highlighted.html }} />
+      ),
+    };
+  });
+  const kind = rendered.find((item) => item.kind !== "text")?.kind ?? null;
+  const shownKind = kind === "yaml" || kind === "json" || kind === "table" ? kind : null;
+  const body = rendered.map((item) => item.node);
+  return (
+    <div className="border-t border-[var(--color-line)] bg-[color-mix(in_srgb,var(--color-fg)_3%,transparent)]" aria-live="polite">
+      <div className="flex items-center justify-between px-4 py-1.5 font-mono text-[11px] text-[var(--color-fg-mut)]">
+        <span>Output{shownKind ? ` · ${shownKind}` : ""}</span>
+        <span className={exit != null && exit !== 0 ? "text-red-400" : undefined}>
+          {running
+            ? "Running…"
+            : failure
+              ? failure
+              : exit === 0
+                ? "exit 0"
+                : exit === null
+                  ? "Did not finish"
+                  : exit === undefined
+                    ? ""
+                    : `exit ${exit}`}
+        </span>
+      </div>
+      {(chunks.length > 0 || running) && (
+        <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words px-4 pb-3 font-mono text-[13px] leading-relaxed text-[var(--color-code-fg)]">
+          {body}
+        </pre>
+      )}
+    </div>
+  );
+}
 
 // Shell fences are notebook cells: the command is editable, and Run prints the
 // output under that cell. Other fences stay read-only highlighted code.
@@ -241,42 +318,7 @@ export function CodeBlockClient({
         </pre>
       )}
       {isCell && startedOnce && (
-        <div className="border-t border-[var(--color-line)] bg-[color-mix(in_srgb,var(--color-fg)_3%,transparent)]" aria-live="polite">
-          <div className="flex items-center justify-between px-4 py-1.5 font-mono text-[11px] text-[var(--color-fg-mut)]">
-            <span>Output</span>
-            <span className={exit != null && exit !== 0 ? "text-red-400" : undefined}>
-              {running
-                ? "Running…"
-                : failure
-                  ? failure
-                  : exit === 0
-                    ? "exit 0"
-                    : exit === null
-                      ? "Did not finish"
-                      : exit === undefined
-                        ? ""
-                        : `exit ${exit}`}
-            </span>
-          </div>
-          {(chunks.length > 0 || running) && (
-            <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words px-4 pb-3 font-mono text-[13px] leading-relaxed text-[var(--color-code-fg)]">
-              {chunks.map((chunk, index) => (
-                <span
-                  key={index}
-                  className={
-                    chunk.stream === "stderr"
-                      ? "text-red-400"
-                      : chunk.stream === "system"
-                        ? "text-[var(--color-fg-mut)]"
-                        : undefined
-                  }
-                >
-                  {chunk.text}
-                </span>
-              ))}
-            </pre>
-          )}
-        </div>
+        <CellOutput chunks={chunks} running={running} failure={failure} exit={exit} />
       )}
     </div>
   );

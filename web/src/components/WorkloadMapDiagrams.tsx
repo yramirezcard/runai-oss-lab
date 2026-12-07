@@ -23,13 +23,6 @@ function Connector() {
   return <div aria-hidden="true" className="flex justify-center py-3 text-[var(--color-kai-bright)]"><ArrowDown size={22} /></div>;
 }
 
-function Attribution({ tree = false }: { tree?: boolean }) {
-  return <p className="mb-0 mt-4 text-xs leading-relaxed text-[var(--color-fg-mut)]">
-    Adapted from the upstream <a className="underline underline-offset-2" href={`https://github.com/dsx-ai-factory/workload-map/blob/f5c1fdf4b80624f139a5dd0bd3d0043e036e1705/docs/assets/${tree ? "lws-workload-tree" : "workload-map-layers"}.svg`}>Workload Map diagram</a>.
-    {tree && " Example data, including Running status and node assignments; this is not an observation of the lab cluster."}
-  </p>;
-}
-
 export function WorkloadMapLayers() {
   return <figure className={panel} aria-label="Workload Map connects platforms to workload definitions through its component API">
     <figcaption className="mb-5 text-xs font-semibold uppercase tracking-wider text-[var(--color-kai-bright)]">Structure to a common view</figcaption>
@@ -58,15 +51,27 @@ export function WorkloadMapLayers() {
 const lwsSteps = [
   {
     title: "One object hides the groups",
-    detail: "A researcher submits one LeaderWorkerSet named demo. spec.replicas is 2 and leaderWorkerTemplate.size is 2. The groups, both pod templates, and the label that ties a pod to its group are nested in fields only this API knows.",
+    points: [
+      "One LeaderWorkerSet, named demo",
+      "replicas: 2 groups; size: 2 pods in each",
+      "Templates and the group-index label live in this API's own fields",
+    ],
   },
   {
     title: "Copies and roles come apart",
-    detail: "replicas is how many identical groups exist. size is how many pods sit in each group: one leader and one worker. Group 0 and group 1 are copies. Leader and worker are different roles, each with its own pod template.",
+    points: [
+      "replicas counts identical groups",
+      "size counts pods in a group: one leader and one worker",
+      "Group 0 and group 1 are copies; each role has its own template",
+    ],
   },
   {
     title: "The Karta is the shared reading",
-    detail: "The definition records the leader template, the worker template, and the counts. Its gang instruction groups pods that share the workload name and the same group-index. KAI Scheduler can admit that gang from the Karta. A JobSet uses another Karta, and the same consumer.",
+    points: [
+      "It records both pod templates and the counts",
+      "Pods with the same workload name and group-index are one gang",
+      "KAI can admit that gang; another type uses another Karta",
+    ],
   },
 ];
 
@@ -109,11 +114,9 @@ export function WorkloadMapTree() {
         {lwsSteps.map(({ title }, index) => <button key={title} type="button" aria-label={title} aria-pressed={current === index} onClick={() => { setStep(index); setPlayback(false); }} className={`rounded-lg border px-3 py-1.5 text-sm ${current === index ? "border-[var(--color-kai-bright)] bg-[var(--color-chip-bg)] text-[var(--color-chip-fg)]" : "border-[var(--color-line-2)] text-[var(--color-fg)]"}`}>{index + 1}</button>)}
       </div>
     </div>
-    <div aria-live="polite" className="mb-4 min-h-24 rounded-lg border border-[var(--color-line)] bg-[var(--color-panel)] p-3">
-      <div className="text-sm font-semibold text-[var(--color-fg)]">{lwsSteps[current].title}</div>
-      <p className="mb-0 mt-1 text-sm leading-relaxed text-[var(--color-fg-dim)]">{lwsSteps[current].detail}</p>
-    </div>
-    <div className="mx-auto max-w-lg rounded-xl border border-[var(--color-kai-bright)] bg-[var(--color-panel)] p-4">
+    <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.15fr)_minmax(16rem,0.85fr)]">
+    <div>
+    <div className="rounded-xl border border-[var(--color-kai-bright)] bg-[var(--color-panel)] p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Label icon={Workflow}>LeaderWorkerSet · demo</Label>
         <span className="rounded-full bg-[var(--color-chip-bg)] px-2.5 py-1 text-xs font-semibold text-[var(--color-chip-fg)]">Running</span>
@@ -160,6 +163,18 @@ export function WorkloadMapTree() {
         </dl>
       </div>
     </>)}
-    <Attribution tree />
+    </div>
+    <div aria-live="polite" className="space-y-3">
+      {lwsSteps.map(({ title, points }, index) => {
+        const active = current === index;
+        return <button key={title} type="button" aria-pressed={active} onClick={() => { setStep(index); setPlayback(false); }} className={`block w-full rounded-lg border p-3 text-left ${active ? "border-[var(--color-kai-bright)] bg-[var(--color-panel)]" : "border-[var(--color-line)] bg-[var(--color-bg)]"}`}>
+          <div className="text-sm font-semibold text-[var(--color-fg)]">{index + 1}. {title}</div>
+          <ul className="mb-0 mt-2 list-disc space-y-1 pl-4 text-sm leading-snug text-[var(--color-fg-dim)]">
+            {points.map((point) => <li key={point}>{point}</li>)}
+          </ul>
+        </button>;
+      })}
+    </div>
+    </div>
   </figure>;
 }

@@ -16,10 +16,11 @@ onto the fake-gpu quotas by size:
 
 interns keeps one GPU on the real-gpu pool and has no sample training, so
 the physical GPU stays free for the UI exercise. Projects receive quota only
-on that one pool. defaultNodePools is empty, and GPU limit -1 with a
-positive over-quota weight allows over-quota. The control plane still stores
-a zero-GPU row for every other pool, including default. Each training names
-its pool because the project has no default pool.
+on that one pool and use the same pool as defaultNodePools: the training
+projects default to fake-gpu, and interns defaults to real-gpu. GPU limit -1
+with a positive over-quota weight allows over-quota. The control plane still
+stores a zero-GPU row for every other pool, including default. Each training
+also names its pool.
 """
 
 import argparse
@@ -100,10 +101,38 @@ def project_resources(pool):
     ]
 
 
+def merged_resources(current, pool):
+    """Keep every stored pool row. Replace only the selected pool's GPU quota.
+
+    A project update must resend the zero-GPU rows the control plane adds for
+    the other pools. Sending the selected pool alone conflicts with those rows.
+    """
+    resources = []
+    found = False
+    for resource in (current or {}).get("resources") or []:
+        item = {"nodePool": resource.get("nodePool"), "gpu": dict(resource.get("gpu") or {})}
+        if resource.get("rank"):
+            item["rank"] = resource["rank"]
+        name = (resource.get("nodePool") or {}).get("name")
+        if name == pool["name"]:
+            item["gpu"] = gpu_quota(pool["gpu"])
+            found = True
+        elif _number(item["gpu"].get("deserved")) not in (None, 0.0):
+            item["gpu"] = {"deserved": 0, "overQuotaWeight": 0.01}
+        resources.append(item)
+    if not found:
+        resources.extend(project_resources(pool))
+    return resources
+
+
+def project_defaults(desired):
+    """The project's default pool is the pool its workloads run in."""
+    return [desired["pool"]]
+
+
 def project_is_current(project, desired):
     """Quota lives on one pool. The API keeps zero-GPU rows for every other pool."""
-    defaults = project.get("defaultNodePools") or []
-    if defaults:
+    if (project.get("defaultNodePools") or []) != project_defaults(desired):
         return False
     active = []
     for resource in project.get("resources") or []:
@@ -488,8 +517,9 @@ def ensure_projects(client, cluster_id, department_id, pools):
     for spec in PROJECTS:
         pool = dict(pools[spec["pool"]])
         pool["gpu"] = spec["gpu"]
-        resources = project_resources(pool)
         current = existing.get(spec["name"])
+        resources = merged_resources(current, pool)
+        defaults = project_defaults(spec)
         if current is None:
             current = client.call(
                 "POST",
@@ -498,7 +528,7 @@ def ensure_projects(client, cluster_id, department_id, pools):
                     "name": spec["name"],
                     "clusterId": cluster_id,
                     "parentId": str(department_id),
-                    "defaultNodePools": [],
+                    "defaultNodePools": defaults,
                     "enforceRunaiScheduler": True,
                     "resources": resources,
                 },
@@ -506,26 +536,26 @@ def ensure_projects(client, cluster_id, department_id, pools):
             )
             print(
                 f"{spec['name']} action=created pool={spec['pool']} "
-                f"gpu={spec['gpu']} overquota=allowed defaultNodePools=[]"
+                f"gpu={spec['gpu']} overquota=allowed defaultNodePools={defaults[0]}"
             )
         elif not project_is_current(current, spec):
             current = client.call(
                 "PUT",
                 f"/api/v1/org-unit/projects/{current['id']}",
                 {
-                    "defaultNodePools": [],
+                    "defaultNodePools": defaults,
                     "enforceRunaiScheduler": True,
                     "resources": resources,
                 },
             )
             print(
                 f"{spec['name']} action=updated pool={spec['pool']} "
-                f"gpu={spec['gpu']} overquota=allowed defaultNodePools=[]"
+                f"gpu={spec['gpu']} overquota=allowed defaultNodePools={defaults[0]}"
             )
         else:
             print(
                 f"{spec['name']} action=unchanged pool={spec['pool']} "
-                f"gpu={spec['gpu']} overquota=allowed defaultNodePools=[]"
+                f"gpu={spec['gpu']} overquota=allowed defaultNodePools={defaults[0]}"
             )
         ensured[spec["name"]] = current
     return ensured

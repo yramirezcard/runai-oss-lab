@@ -1,0 +1,52 @@
+Run:ai records how GPU, CPU, and CPU memory were consumed over a collection period. A current node listing answers a different question: which capacity is free right now. A workload can hold a GPU while doing no computation, so allocation and physical utilization stay separate readings.
+
+## 1. Reporting: how was capacity consumed?
+
+Reports are CSV snapshots for a time range, with filters and a segment such as project or department. On a self-hosted cluster they are stored in S3-compatible storage. This lab's control plane does not have that storage configured, so **Analytics → Reports** may be absent. When the page is present, the steps below are the actions it offers. Leave the backend ConfigMaps unchanged during this walkthrough.
+
+### In the UI
+
+1. Open **Analytics → Reports**. If the page is missing, record that S3 report storage is not configured and continue with the CLI section.
+2. When a report is listed, read its collection period, type, creator, and status. Status moves through **Pending**, **Processing**, **Ready**, and **Failed**.
+3. If one report you may access is **Ready**, select that single row and click **DOWNLOAD CSV**. Compare its project or department segmentation with the organization you inspected earlier. Download applies to one report at a time.
+4. To see how a report is defined, open **+ NEW REPORT**. Read the name, the optional description, the collection period (start date and end date), the project or department filter, and **Segment by**. Cancel the form after reading it.
+
+Report rows are visible to the user who created them. An identity that can view projects across the tenant can also see the tenant's reports. With no historical samples, a new report has no consumption to show yet.
+
+### In the CLI
+
+The [`runai report`](https://docs.nvidia.com/run-ai/self-hosted/reference/cli/runai/report/runai-report) command is experimental. It manages a local log of CLI activity. It does not download the Analytics consumption CSV.
+
+```bash shell="Report help"
+runai report --help
+```
+
+```bash shell="Metrics help"
+runai report metrics --help
+```
+
+`metrics config` sets that local log. `--metrics enabled` turns collection on, and `--type local` writes the log on this VM. The command itself prints nothing when it succeeds, so the cell confirms the setting on the next line.
+
+```bash shell="Enable local metrics"
+set -euo pipefail
+runai report metrics config --metrics enabled --type local
+echo "Local CLI metrics: enabled"
+```
+
+Read the recent lines. Further CLI commands append to the same log.
+
+```bash shell="Metrics log"
+runai report metrics output --tail 20
+```
+
+`runai report metrics clear` deletes those local log files. Leave the log in place so the output above remains readable.
+
+`runai node list` is the current inventory, the same cluster view as **Resources → Nodes**. It is a snapshot of nodes and GPU counts, separate from a historical consumption CSV.
+
+```bash shell="Nodes"
+runai node list
+```
+
+On this mixed lab, use the physical NVIDIA GPU row when you talk about physical utilization. Allocations on the simulated nodes show scheduling capacity, and they do not establish GPU work or throughput.
+
+[Reports](https://docs.nvidia.com/run-ai/self-hosted/documentation/platform-management/monitor-performance/reports) · [runai report](https://docs.nvidia.com/run-ai/self-hosted/reference/cli/runai/report/runai-report) · [runai report metrics](https://docs.nvidia.com/run-ai/self-hosted/reference/cli/runai/report/runai-report-metrics)

@@ -2,7 +2,7 @@
 
 A Brev workshop for Kubernetes-familiar learners: inspect the integrated Run:ai platform, explore organizational entitlements and KAI scheduling, read Workload Map definitions, and examine GPU fractioning configuration on a CPU-only VM with nine simulated GPUs. Physical GPU exercises need a separate install that enables the NVIDIA GPU Operator.
 
-The lessons combine **read-only inspection** with platform installation, JobSet registration and submission in the Workload Map lesson, and a UI tutorial that creates, inspects, and cleans up a fractional JobSet. Each command block contains one explained command. Brev setup installs Run:ai automatically through Ansible. It skips the NVIDIA GPU Operator and installs fake-gpu-operator for three KWOK nodes, so those nodes advertise GPU capacity for scheduling before the platform is installed. The `10-workload-preload` role signs in with the installer admin password and creates the lab node pools, five projects, and thirteen sample trainings before a learner opens the UI.
+The lessons combine **read-only inspection** with platform installation, JobSet registration in Workload Management, and a UI tutorial that creates, inspects, and cleans up a fractional JobSet in the interns project. Each command block contains one explained command. Brev setup installs Run:ai automatically through Ansible. It skips the NVIDIA GPU Operator and installs fake-gpu-operator for three KWOK nodes, so those nodes advertise GPU capacity for scheduling before the platform is installed. The `10-workload-preload` role signs in with the installer admin password and creates the lab node pools, five projects, and thirteen sample trainings before a learner opens the UI.
 
 The self-paced interactive website contains explanations, exercises, copy/run buttons, an embedded Bash terminal, lesson navigation, and browser-local completion checkboxes. It starts before Run:ai is installed.
 
@@ -122,12 +122,14 @@ The existing networking modules generate a private lab CA and certificates, conf
 | Platform configuration and installation | 15 | Read config.yaml, inspect installed services, and open the platform UI |
 | KAI Scheduler | 20 | Read queues, priorities, groups, and existing scheduling events |
 | KAI Resource Management | 15 | Explain the problem, architecture, policy objects, and derived scheduler resources |
-| Workload Map | 30 | Inspect Karta definitions, register JobSet, submit a workload, and trace its scheduling groups |
+| Workload Map | 15 | Read the installed LeaderWorkerSet Karta and its scheduling groups |
 | GPU Fractioning Operator | 7 | Inspect configuration, node components, annotations, and monitoring targets |
-| The AI workload and GPU orchestration platform | 30 | Inspect platform governance and reporting; submit, trace, and clean up a fractional JobSet through the UI |
-| **Core total** | **127** | |
+| The AI workload and GPU orchestration platform | 15 | Sign in to the UI and CLI and inspect identity, projects, and access rules |
+| Workload Management | 25 | Register JobSet with a Karta and submit, trace, and clean up a fractional JobSet in interns |
+| Monitoring and Reporting | 10 | Inspect consumption reports in the UI and the experimental report CLI |
+| **Core total** | **132** | |
 
-The 127-minute core path is self-paced. Allow additional bootstrap time for cold platform installation and the fake-gpu-operator image pull. `--step-timeout 15m0s` applies per installer step, not to the entire platform installation.
+The 132-minute core path is self-paced. Allow additional bootstrap time for cold platform installation and the fake-gpu-operator image pull. `--step-timeout 15m0s` applies per installer step, not to the entire platform installation.
 
 ## Configuration and repository layout
 

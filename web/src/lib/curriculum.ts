@@ -74,8 +74,8 @@ export const CURRICULUM: Part[] = [
         slug: "workload-map",
         title: "Workload Map",
         blurb:
-          "Inspect the LWS Karta, register JobSet support, submit it through Run:ai, and trace its scheduling groups.",
-        minutes: 30,
+          "Read the installed LeaderWorkerSet Karta: hierarchy, pod templates, status, and scheduling groups.",
+        minutes: 15,
         hasLab: true,
         optional: false,
       },
@@ -93,14 +93,32 @@ export const CURRICULUM: Part[] = [
   {
     id: "apply",
     title: "03 \u00b7 Put it together",
-    subtitle: "The modules in the Run:ai platform",
+    subtitle: "Access, workloads, and reporting",
     lessons: [
       {
         slug: "platform",
         title: "The AI workload and GPU orchestration platform",
         blurb:
-          "Explore how Run:ai combines the modules with identity, policies, workload workflows, and reporting through its UI and CLI.",
-        minutes: 30,
+          "Sign in to the UI and CLI, inspect the projects your identity can see, and optionally add a local user.",
+        minutes: 15,
+        hasLab: true,
+        optional: false,
+      },
+      {
+        slug: "workload-management",
+        title: "Workload Management",
+        blurb:
+          "Review workload policies, register JobSet through a Karta, and submit a small fractional JobSet in the interns project.",
+        minutes: 25,
+        hasLab: true,
+        optional: false,
+      },
+      {
+        slug: "monitoring",
+        title: "Monitoring and Reporting",
+        blurb:
+          "Read consumption reports in the UI and the experimental report commands in the CLI.",
+        minutes: 10,
         hasLab: true,
         optional: false,
       },

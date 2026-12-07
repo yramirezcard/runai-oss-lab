@@ -15,7 +15,7 @@ This repository is a launchable package, not a published Brev launchable URL.
 - Use full Brev-provided URLs without adding raw ports. Configure HTTPS upstream behavior for Run:ai explicitly; a proxy that only expects HTTP upstream is insufficient.
 - Match the available Brev launch interface; do not assume a particular wizard layout or invent a launch URL.
 
-Before learners arrive, confirm setup's exit code, website/systemd persistence, shell working directory and kubeconfig, three KWOK nodes advertising nine simulated GPUs, installer availability, and successful platform installation by the `08-runai` role. `10-workload-preload` then creates the fake-gpu and real-gpu pools, five projects, and thirteen sample trainings. Learners register and submit a JobSet in Workload Map. Real CUDA execution and physical GPU fractioning run on `lab-gpu-1` when that node is present.
+Before learners arrive, confirm setup's exit code, website/systemd persistence, shell working directory and kubeconfig, three KWOK nodes advertising nine simulated GPUs, installer availability, and successful platform installation by the `08-runai` role. `10-workload-preload` then creates the fake-gpu and real-gpu pools, five projects, and thirteen sample trainings. Learners register and submit a JobSet in Workload Management. Real CUDA execution and physical GPU fractioning run on `lab-gpu-1` when that node is present.
 
 Run the browser/WebSocket checks through actual external access. A successful localhost probe is insufficient. See the setup roles, rerun commands, and validation checks in `README.md`.
 

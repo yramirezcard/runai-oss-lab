@@ -41,7 +41,7 @@ Find the Queue and PodGroup APIs used by the scheduler.
 kubectl api-resources --api-group=scheduling.run.ai
 ```
 
-Read KRM's configuration and conditions to find its scheduler name, configured label keys, and service status.
+Read **KRM's configuration** and conditions to find its scheduler name, configured label keys, and service status.
 
 ```bash
 kubectl get krmconfigs.kai.resources krm-config -o yaml
@@ -76,47 +76,49 @@ Here is the vocabulary through that example:
 
 ### Node pools and nodes
 
-In the example, the h100 pool selects the H100 fleet. List each existing pool's selection rule and reported phase.
+List existing Node pool and its selection rule.
 
 ```bash
-kubectl get nodepools.kai.resources -o custom-columns='NAME:.metadata.name,PHASE:.status.phase,LABEL-KEY:.spec.labelKey,LABEL-VALUE:.spec.labelValue'
+kubectl get nodepools -o custom-columns='NAME:.metadata.name,PHASE:.status.phase,LABEL-KEY:.spec.labelKey,LABEL-VALUE:.spec.labelValue'
 ```
 
-Compare pool labels used in this environment.
+List cluster nodes and and compare pool labels used in this lab.
 
 ```bash
-kubectl get nodes -L nvidia.com/gpu.product
+kubectl get nodes -L workshop.runai.dev/compute
 ```
 
 Read the default pool object to see its scheduling settings.
 
 ```bash
-kubectl get nodepools.kai.resources default -o yaml
+kubectl get nodepools default -o yaml
 ```
 
 ### Departments and projects
 
-List the cluster's departments and their parent relationships.
+List the cluster's **departments** and their parent relationships.
 
 ```bash
-kubectl get departments.kai.resources -o custom-columns='NAME:.metadata.name,PARENT:.spec.parent,POOLS:.spec.queues[*].nodepool'
+kubectl get departments -o custom-columns='NAME:.metadata.name,PARENT:.spec.parent,POOLS:.spec.queues[*].nodepool'
 ```
 
-List projects, their departments, and the namespace each controller reports.
+List **projects**, their associated department, and the namespace associated to each.
 
 ```bash
-kubectl get projects.kai.resources -o custom-columns='PROJECT:.metadata.name,DEPARTMENT:.spec.parent,NAMESPACE:.status.namespace,PHASE:.status.phase'
+kubectl get projects -o custom-columns='PROJECT:.metadata.name,DEPARTMENT:.spec.parent,NAMESPACE:.status.namespace,DEFAULT:.spec.defaultNodePools,PHASE:.status.phase'
 ```
+
+The four training projects default to `fake-gpu`. `interns` defaults to `real-gpu`, so a submission that does not name a pool is placed on the physical GPU.
 
 ### Derived queues and namespaces
 
-Look for the equivalent of research-h100 → engineering-h100 in your environment
+Look for queues associated to `<project>-<nodepool>` in your environment
 
 ```bash
 kubectl get queues
 ```
 
-List namespace-to-project labels. Compare these with the Project's **status.namespace**; an integrated installation may configure a different label key.
+List **namespace-to-project** labels. Compare these with the Project's **status.namespace**; an integrated installation may configure a different label key.
 
 ```bash
 kubectl get namespaces -l 'runai/queue' -L 'runai/queue'

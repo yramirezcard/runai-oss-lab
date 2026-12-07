@@ -143,6 +143,11 @@ body {
 .hljs-built_in, .hljs-builtin-name, .hljs-params { color: var(--hl-built); }
 .hljs-emphasis { font-style: italic; }
 .hljs-strong { font-weight: 700; }
+/* Status words in embedded-shell output. YAML and JSON use the .hljs-* tokens above. */
+.cell-status-ok { color: var(--hl-string); font-weight: 600; }
+.cell-status-wait { color: var(--hl-attr); font-weight: 600; }
+.cell-status-bad { color: #f07178; font-weight: 600; }
+:root[data-theme="light"] .cell-status-bad { color: #c62828; }
 
 /* ---- xterm tweaks ---- */
 .xterm { padding: 10px; }
