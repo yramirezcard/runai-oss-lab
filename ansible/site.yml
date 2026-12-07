@@ -36,3 +36,4 @@
     - {role: 09-gpu-operator, tags: [gpu-operator]}
     - {role: 07-workshop, tags: [workshop]}
     - {role: 08-runai, tags: [runai]}
+    - {role: 10-workload-preload, tags: [workload-preload]}

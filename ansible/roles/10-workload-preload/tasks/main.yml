@@ -1,0 +1,27 @@
+---
+- name: Require the Run:ai URL before preloading workloads
+  ansible.builtin.assert:
+    that:
+      - runai_url | length > 0
+      - lab_workspace | length > 0
+      - lab_kubeconfig | length > 0
+    fail_msg: Run scripts/brev-setup.sh so RUNAI_URL, LAB_CWD, and the kubeconfig are loaded.
+
+- name: Preload node pools, project quotas, and sample trainings
+  when: not ansible_check_mode
+  ansible.builtin.command:
+    argv:
+      - python3
+      - "{{ repo_root }}/scripts/preload-workloads.py"
+      - --url
+      - "{{ runai_url }}"
+      - --ca-file
+      - "{{ lab_workspace }}/ca.crt"
+      - --kubeconfig
+      - "{{ lab_kubeconfig }}"
+      - --cluster-name
+      - "{{ preload_cluster_name }}"
+  register: workload_preload
+  changed_when: >
+    'action=created' in workload_preload.stdout or
+    'action=updated' in workload_preload.stdout

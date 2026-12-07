@@ -214,7 +214,7 @@ In the animation, inference at priority `125` arrives after waiting train worklo
 Inspect current Pod priorities, queue labels, phases, and node assignments.
 
 ```bash
-kubectl get pods -n runai-research -o custom-columns='NAME:.metadata.name,PRIORITY:.spec.priorityClassName,QUEUE:.metadata.labels.kai\.scheduler/queue,PHASE:.status.phase,NODE:.spec.nodeName'
+kubectl get pods -n runai-image-generation -o custom-columns='NAME:.metadata.name,PRIORITY:.spec.priorityClassName,PHASE:.status.phase,NODE:.spec.nodeName'
 ```
 
 
@@ -288,7 +288,7 @@ Both strategies move preemptible resources between queues. They differ in the li
 Compare current requested and allocated GPU totals with queue guarantees.
 
 ```bash
-kubectl get queues.scheduling.run.ai \
+kubectl get queues \
   -o custom-columns='NAME:.metadata.name,PARENT:.spec.parentQueue,QUOTA:.spec.resources.gpu.quota,REQUESTED-GPU-MEMORY:.status.requested.run\.ai/gpu\.memory,ALLOCATED-GPU:.status.allocated.nvidia\.com/gpu,NON-PREEMPTIBLE-GPU:.status.allocatedNonPreemptible.nvidia\.com/gpu'
 ```
 

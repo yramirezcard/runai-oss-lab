@@ -43,7 +43,8 @@
           - pod-security.kubernetes.io/enforce=privileged
           - pod-security.kubernetes.io/warn=privileged
           - --overwrite
-      changed_when: "'not labeled' not in stdout"
+      register: gpu_namespace_label
+      changed_when: "'not labeled' not in (gpu_namespace_label.stdout | default(''))"
 
     - name: Add the NVIDIA Helm repository
       ansible.builtin.command:
@@ -85,6 +86,21 @@
           - --timeout
           - 20m
       changed_when: true
+
+    # The toolkit writes the runtime drop-in and leaves containerd running.
+    # K3s reads that directory only when the node process starts again.
+    - name: Reload the NVIDIA runtime on the physical node
+      become: true
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ repo_root }}/scripts/reload-gpu-runtime.py"
+          - --node
+          - "{{ k3d_gpu_node }}"
+          - --kubeconfig
+          - "{{ lab_kubeconfig }}"
+      register: gpu_runtime
+      changed_when: "'status=changed' in gpu_runtime.stdout"
 
     - name: Prove the physical node runs nvidia-smi
       ansible.builtin.command:

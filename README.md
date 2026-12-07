@@ -2,7 +2,7 @@
 
 A Brev workshop for Kubernetes-familiar learners: inspect the integrated Run:ai platform, explore organizational entitlements and KAI scheduling, read Workload Map definitions, and examine GPU fractioning configuration on a CPU-only VM with nine simulated GPUs. Physical GPU exercises need a separate install that enables the NVIDIA GPU Operator.
 
-The lessons combine **read-only inspection** with platform installation, JobSet registration and submission in the Workload Map lesson, and a UI tutorial that creates, inspects, and cleans up a fractional JobSet. Each command block contains one explained command. Brev setup installs Run:ai automatically through Ansible. It skips the NVIDIA GPU Operator and installs fake-gpu-operator for three KWOK nodes, so those nodes advertise GPU capacity for scheduling before the platform is installed. Empty lists are expected where no departments, projects, or user workloads have been configured.
+The lessons combine **read-only inspection** with platform installation, JobSet registration and submission in the Workload Map lesson, and a UI tutorial that creates, inspects, and cleans up a fractional JobSet. Each command block contains one explained command. Brev setup installs Run:ai automatically through Ansible. It skips the NVIDIA GPU Operator and installs fake-gpu-operator for three KWOK nodes, so those nodes advertise GPU capacity for scheduling before the platform is installed. The `10-workload-preload` role signs in with the installer admin password and creates the lab node pools, five projects, and thirteen sample trainings before a learner opens the UI.
 
 The self-paced interactive website contains explanations, exercises, copy/run buttons, an embedded Bash terminal, lesson navigation, and browser-local completion checkboxes. It starts before Run:ai is installed.
 
@@ -77,7 +77,7 @@ See [exact launch settings](brev/launchable.md) and the VM requirements above be
 ./scripts/brev-setup.sh
 ```
 
-Bootstrap prepares host tools and the four-node k3d cluster, adds three KWOK nodes, installs Helm, stages a private learner workspace, prepares Gateway/TLS/DNS, installs fake-gpu-operator, stages the installer, starts the website, and installs Run:ai through the `08-runai` Ansible role. Output streams to the launch log and `~/setup.log`; required failures propagate. Simulated GPU capacity is ready before Run:ai starts.
+Bootstrap prepares host tools and the four-node k3d cluster, adds three KWOK nodes, installs Helm, stages a private learner workspace, prepares Gateway/TLS/DNS, installs fake-gpu-operator, stages the installer, starts the website, installs Run:ai through the `08-runai` Ansible role, and preloads node pools, projects, and sample trainings through `10-workload-preload`. Output streams to the launch log and `~/setup.log`; required failures propagate. Simulated GPU capacity is ready before Run:ai starts.
 
 Platform installation is part of `brev-setup.sh`; learners do not need to invoke the installer. The new role runs the staged installer directly, as `ubuntu`, against the repository's `config.yaml` and the lab kubeconfig. Its working directory is the prepared workspace so the existing certificate paths resolve correctly. `--yes` disables prompts; preflight remains enabled. Default timeouts are 15 minutes per step and 60 minutes overall, with a 65-minute Ansible async deadline per attempt. Ansible retries at most twice, 30 seconds apart, for recognized API transport failures; configuration and other failures stop immediately.
 
@@ -158,6 +158,7 @@ tests/         bootstrap configuration, launcher, and workspace checks
 | `06-fake-gpu-operator` | `simulation`, `fake-gpu-operator` | fake-gpu-operator KWOK GPU capacity when `CPU_ONLY_LAB=true`; chart version `FAKE_GPU_OPERATOR_VERSION` |
 | `07-workshop` | `workshop` | Website build, environment file, systemd service, HTTP readiness |
 | `08-runai` | `runai` | Non-interactive Run:ai installation with the staged installer, explicit kubeconfig, timeouts, and persistent diagnostics |
+| `10-workload-preload` | `workload-preload` | Admin-token preload of the fake-gpu and real-gpu node pools, five project quotas, and the thirteen sample trainings |
 
 Run full setup once before selecting individual roles. Tags select roles; they do not automatically run prerequisites. Setup accepts Ansible options, for example:
 

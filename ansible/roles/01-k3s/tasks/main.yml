@@ -235,6 +235,12 @@
       - --wait
   changed_when: true
 
+# k3d is told not to update the default kubeconfig. Alignment talks to the
+# API, so the private copy has to exist before that step. A rerun after
+# teardown deletes the file and would otherwise fail on a brand-new cluster.
+- name: Configure private kubeconfig copies
+  ansible.builtin.include_tasks: kubeconfig.yml
+
 - name: Align k3d agents with the three real worker names
   become: true
   when: not ansible_check_mode
@@ -314,9 +320,6 @@
         owner: root
         group: root
         mode: "0755"
-
-- name: Configure private kubeconfig copies
-  ansible.builtin.include_tasks: kubeconfig.yml
 
 - name: Wait for the Kubernetes API
   ansible.builtin.command:
@@ -429,7 +432,9 @@
       - nvidia.com/gpu.deploy.dra-plugin-gpu-
       - nvidia.com/gpu.deploy.compute-domain-dra-plugin-
   loop: "{{ [k3d_server_node] + k3d_worker_nodes }}"
-  changed_when: "'not labeled' not in stdout"
+  register: gpu_operand_labels
+  # A loop does not expose stdout to changed_when. Register the item result.
+  changed_when: "'not labeled' not in (gpu_operand_labels.stdout | default(''))"
 
 - name: Mark fake GPU nodes ready for Run:ai fraction checks
   ansible.builtin.command:
