@@ -14,21 +14,11 @@ The platform adds the services teams need to manage access, govern submissions, 
 
 This lesson signs you in and reads who may use a project. Workload policies and a distributed submission are the next lesson. Reporting follows that.
 
-## 3. Prepare the UI and CLI
+## 3. Login into the UI and CLI
 
-Sign in to the UI and the researcher CLI with the administrator created during installation. The next lessons reuse this sign-in for projects, workload registration, and reports.
+Sign in to the UI and the runai CLI with the administrator created during installation.
 
-<AppLaunchButton label="Open the Run:ai UI" />
-
-Setup already trusts the lab CA on this VM: it installs `ca.crt` as `/usr/local/share/ca-certificates/runai-lab-local-ca.crt` and refreshes the system trust store. The embedded terminal can reach `https://runai.brev.cloud` with that trust in place. A browser on your own computer still uses the hosts entry and CA trust from the installation lesson.
-
-The researcher CLI is already installed on this VM and pointed at this control plane. Confirm the binary:
-
-```bash shell="CLI version"
-runai version
-```
-
-### Retrieve the administrator username and password
+**Retrieve the administrator username and password**
 
 Read the same objects as in the installation lesson. The username is the full sign-in address.
 
@@ -39,32 +29,35 @@ kubectl get configmap runai-backend-tenants-manager -n runai-backend -o jsonpath
 ```bash shell="Password"
 kubectl get secret runai-backend-gen-tenants-manager -n runai-backend -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d
 ```
+**In the UI**
 
-### Reuse them in the next cell
+<AppLaunchButton label="Open the Run:ai UI" />
 
-Each **Run** cell starts a new shell, so a variable from one cell is gone in the next. This cell reads those two objects again, prints the values, and writes them to `~/.runai-lab-login`. The following cell sources that file and passes `$USERNAME` and `$PASSWORD` to `runai login user`. Quote both with double quotes so the shell expands them. The username is already the full address.
+**In the CLI**
 
-```bash shell="Save sign-in"
-set -euo pipefail
-USERNAME=$(kubectl get configmap runai-backend-tenants-manager -n runai-backend -o jsonpath='{.data.ADMIN_USERNAME}')
-PASSWORD=$(kubectl get secret runai-backend-gen-tenants-manager -n runai-backend -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d)
-umask 077
-printf 'USERNAME=%q\nPASSWORD=%q\n' "$USERNAME" "$PASSWORD" > "$HOME/.runai-lab-login"
-chmod 600 "$HOME/.runai-lab-login"
-printf 'Username: %s\nPassword: %s\n' "$USERNAME" "$PASSWORD"
+The runai CLI is already installed on this lab and pointed at this control plane. Confirm the binary version:
+
+```bash shell="CLI version"
+runai version
 ```
 
+Use the admin credentials retrieved previously to login via CLI
+
 ```bash shell="CLI login"
-set -euo pipefail
-source "$HOME/.runai-lab-login"
+USERNAME=$(kubectl get configmap runai-backend-tenants-manager -n runai-backend -o jsonpath='{.data.ADMIN_USERNAME}')
+PASSWORD=$(kubectl get secret runai-backend-gen-tenants-manager -n runai-backend -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d)
 runai login user -u "$USERNAME" -p "$PASSWORD"
 ```
 
-The password flag is how a Run cell signs in: the cell has no interactive password prompt. Sign in to the UI with the same username and password. If you already replaced the generated password in the UI, use that password for both the UI and `-p`.
-
 ## 4. Identity and access: who may use a project?
 
-**Authentication** establishes who you are. **Authorization** decides what you may see or do. Run:ai supports local users, SSO through SAML, OIDC, or OpenShift, and programmatic service-account access. An access rule connects **subject → role → scope**. A project quota answers how much capacity the project may use; an access rule answers who may use or administer it.
+**Authentication** establishes who you are. 
+
+**Authorization** decides what you may see or do. Run:ai supports local users, SSO through SAML, OIDC, or OpenShift, and programmatic service-account access. 
+
+An **access rule** connects **subject → role → scope**. 
+
+A project quota answers how much capacity the project may use; an access rule answers who may use or administer it.
 
 ### In the UI
 
@@ -72,7 +65,9 @@ The password flag is how a Run cell signs in: the cell has no interactive passwo
 2. With administrator permissions, open **Access → Access rules**. Choose an existing rule and identify its subject, role, scope, and synchronization status.
 3. Open **Organization → Projects**, select the lab cluster, and inspect one project's department and node-pool quotas. Compare its subjects with the access rules you just read.
 
-For example, an AI practitioner role scoped to `interns` grants that role's actions within the project. It does not itself reserve GPUs. KRM and KAI handle the project's entitlement and allocation; Run:ai's identity and authorization services govern access to the platform resources.
+For example, an AI practitioner role scoped to `interns` grants that role's actions within the project. It does not itself reserve GPUs. 
+
+**Observe:** KRM and KAI handle the project's entitlement and allocation; Run:ai's identity and authorization services govern access to the platform resources.
 
 ### In the CLI
 
@@ -94,17 +89,9 @@ List the projects available to your signed-in identity:
 runai project list
 ```
 
-Read their platform representation, including the configuration returned by this installation:
+**Observe:** match one project between the UI and CLI. An administrator account may see more projects than a researcher. An empty list can mean no projects exist in your scope; a permission error calls for checking your access rules. 
 
-```bash shell="Project YAML"
-runai project list --yaml
-```
-
-**Observe:** match one project between the UI and CLI. An administrator account may see more projects than a researcher. An empty list can mean no projects exist in your scope; a permission error calls for checking your access rules. Your VM's `kubectl` credentials and your Run:ai login are separate identities.
-
-[Authentication and authorization](https://docs.nvidia.com/run-ai/self-hosted/documentation/platform-management/authentication/overview) · [Access rules](https://docs.nvidia.com/run-ai/self-hosted/v3.0/documentation/platform-management/authentication/access-rules)
-
-## 5. Optional: local users and access rules
+## 5. Optional: Create local users and access rules
 
 Create a local user and an access rule for the **llm** project. Stay signed in as the administrator while you do this. The new user receives the **AI practitioner** role in that project: the role can create, edit, and delete workloads in the scope, and it leaves the project's GPU quota unchanged. The **llm** project is the `runai-llm` namespace.
 
@@ -124,5 +111,3 @@ Create a local user and an access rule for the **llm** project. Stay signed in a
 If you closed the confirmation with **DONE** before adding the rule, select `alice@run.ai` in the users table, click **ACCESS RULES**, then **+ ACCESS RULE**, and apply the same role and project scope.
 
 Open **Access → Access rules** and find the new row. The subject is `alice@run.ai`, the role is **AI practitioner**, and the scope is the **llm** project.
-
-[Users](https://docs.nvidia.com/run-ai/self-hosted/documentation/platform-management/authentication/users) · [Roles](https://docs.nvidia.com/run-ai/self-hosted/documentation/platform-management/authentication/roles) · [Access rules](https://docs.nvidia.com/run-ai/self-hosted/documentation/platform-management/authentication/access-rules)

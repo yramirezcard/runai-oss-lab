@@ -42,7 +42,9 @@ Submit a workload that does not comply with the policy set.
 ```bash
 runai workspace submit policy-reject -p interns -i ubuntu --gpu-devices-request 2
 ```
-**Observe:** explain why “submission rejected by policy” and “accepted workload waiting for quota or placement” require different investigations.
+**Observe:** 
+- UI and CLI submissions through the control plane are subject to the applicable platform policies.
+- Explain why “submission rejected by policy” and “accepted workload waiting for quota or placement” require different investigations.
 
 
 ## 2. Submit a distributed workload
