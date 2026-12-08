@@ -2,10 +2,11 @@
 """Shape fake-gpu-operator for this lab.
 
 The chart hard-codes a gcr-secret pull secret and has no node placement for
-its controllers. KWOK nodes advertise large CPU and memory, so an unpinned
-controller can be scheduled there and never start. This renderer removes that
-pull secret, drops the zero-replica gpu-operator placeholder, and pins
-Deployments and StatefulSets to a real k3d node.
+its controllers. This renderer removes that pull secret, drops the
+zero-replica gpu-operator placeholder, and keeps the status updater, topology
+server, device plugin, and node exporter. Every other Deployment is dropped.
+The chart still emits an extra exporter Deployment whenever the status
+exporter is enabled, and this lab does not run it.
 
 The device-plugin and nvidia-dcgm-exporter DaemonSets are pinned to
 workshop.runai.dev/compute=cpu and that selector replaces the chart's
@@ -15,12 +16,12 @@ nvidia.com/gpu. The chart selector would run the fake plugin on the physical
 node. The exporter writes nvidia.com/gpu.count, gpu.product, and gpu.memory,
 which the Run:ai UI reads. Its Service is dropped. Run:ai looks up one
 dcgm-exporter Service by name, and the real GPU Operator already creates
-nvidia-dcgm-exporter. The KWOK exporter deployment is dropped: it writes
-nvidia.com/gpu.present=true onto the simulated nodes, and this lab keeps those
-nodes hidden.
+nvidia-dcgm-exporter.
 """
 
 import sys, yaml
+
+KEEP_DEPLOYMENTS = {"status-updater", "topology-server", "nvidia-dcgm-exporter"}
 
 def _pod_spec(doc):
     spec = doc.get("spec", {})
@@ -41,7 +42,7 @@ def _drop_private_pull_secret(pod):
 def _keep(doc):
     kind = doc.get("kind")
     name = doc.get("metadata", {}).get("name") or ""
-    if kind == "Deployment" and name in ("gpu-operator", "nvidia-dcgm-exporter-kwok"):
+    if kind == "Deployment" and name not in KEEP_DEPLOYMENTS:
         return False
     if kind == "Service" and "dcgm-exporter" in name:
         return False

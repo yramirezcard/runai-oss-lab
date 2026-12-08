@@ -11,7 +11,7 @@ export default function Home() {
       <section className="border-b border-[var(--color-line)] pb-8">
         <div className="inline-flex items-center gap-2 border border-[var(--color-line-2)] bg-[var(--color-panel)] px-3 py-1 text-xs text-[var(--color-fg-dim)]">
           <Cpu size={14} className="text-[var(--color-kai-bright)]" />
-          Brev · one real GPU node · nine simulated GPUs
+          Brev · four CPU nodes · one physical GPU
         </div>
         <h1 className="mt-5 max-w-4xl text-4xl font-extrabold leading-[1.08] md:text-6xl">
           Run:ai 3.0 Lab
@@ -35,7 +35,7 @@ export default function Home() {
 
       <section className="mt-8 grid gap-4 sm:grid-cols-3">
         <Feature icon={<TerminalSquare size={18} />} title="Embedded shell" body="Run tutorial commands directly in a bash session pointed at the lab cluster." />
-        <Feature icon={<Cpu size={18} />} title="Seven-node cluster" body="Four k3d nodes run pods. Three KWOK nodes advertise nine simulated GPUs and only accept a schedule." />
+        <Feature icon={<Cpu size={18} />} title="Four CPU nodes" body="Each k3d node runs pods and advertises eight fake GPUs. A host GPU adds lab-gpu-1 for CUDA." />
         <Feature icon={<FlaskConical size={18} />} title="Guided observations" body="Short, explained queries connect platform concepts with existing configuration and cluster objects." />
       </section>
 

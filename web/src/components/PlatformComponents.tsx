@@ -95,8 +95,8 @@ export function PlatformComponents() {
       </div>
 
       <p className="mb-0 mt-4 text-xs leading-relaxed text-[var(--color-fg-mut)]">
-        Logical separation shown above. In this lab, both components share one Kubernetes cluster;
-        simulated nodes supply scheduling capacity only.
+        Logical separation shown above. In this lab, both components share one Kubernetes cluster.
+        CPU nodes advertise fake GPUs and still run pods. CUDA runs on the physical GPU node.
       </p>
     </figure>
   );

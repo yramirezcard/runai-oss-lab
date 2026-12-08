@@ -1,8 +1,8 @@
 # Run:ai 3.0 — a modular AI factory workshop
 
-A Brev workshop for Kubernetes-familiar learners: inspect the integrated Run:ai platform, explore organizational entitlements and KAI scheduling, read Workload Map definitions, and examine GPU fractioning configuration on a CPU-only VM with nine simulated GPUs. Physical GPU exercises need a separate install that enables the NVIDIA GPU Operator.
+A Brev workshop for Kubernetes-familiar learners: inspect the integrated Run:ai platform, explore organizational entitlements and KAI scheduling, read Workload Map definitions, and examine GPU fractioning configuration on a VM whose four k3d nodes advertise fake GPUs. Physical GPU exercises use `lab-gpu-1` when the host has a GPU.
 
-The lessons combine **read-only inspection** with platform installation, JobSet registration in Workload Management, and a UI tutorial that creates, inspects, and cleans up a fractional JobSet in the interns project. Each command block contains one explained command. Brev setup installs Run:ai automatically through Ansible. It skips the NVIDIA GPU Operator and installs fake-gpu-operator for three KWOK nodes, so those nodes advertise GPU capacity for scheduling before the platform is installed. The `10-workload-preload` role signs in with the installer admin password and creates the lab node pools, five projects, and thirteen sample trainings before a learner opens the UI.
+The lessons combine **read-only inspection** with platform installation, JobSet registration in Workload Management, and a UI tutorial that creates, inspects, and cleans up a fractional JobSet in the interns project. Each command block contains one explained command. Brev setup installs Run:ai automatically through Ansible. It skips the NVIDIA GPU Operator during that install and installs fake-gpu-operator on the four k3d nodes, so those nodes advertise GPU capacity before the platform is installed. The `10-workload-preload` role signs in with the installer admin password and creates the lab node pools, five projects, and thirteen sample trainings before a learner opens the UI.
 
 The self-paced interactive website contains explanations, exercises, copy/run buttons, an embedded Bash terminal, lesson navigation, and browser-local completion checkboxes. It starts before Run:ai is installed.
 
@@ -45,20 +45,20 @@ One personal **Ubuntu 22.04 or 24.04 amd64 VM** hosts everything. No NVIDIA GPU 
 
 Sizing rationale: the pinned upstream requirements list **10 CPU cores / 12 GB RAM / 110 GB disk** for the control plane and **10 cores / 20 GB RAM / 50 GB disk** for cluster system services. Those requirements are additive when co-located. The recommended VM adds room for Kubernetes, the website build, monitoring, cached CUDA images, and real workloads. See the [pinned infrastructure requirements](https://github.com/dsx-ai-factory/run-ai/blob/3.0.26/docs/installation-and-configuration/system-requirements/infrastructure-requirements.md). Actual combined deployment behavior remains a VM validation item.
 
-k3d runs four CPU nodes on the VM: `lab-control-plane`, `lab-worker-1`, `lab-worker-2`, and `lab-worker-3`. These nodes have real kubelets, so a scheduled pod starts and its logs are container logs. The fake-gpu device plugin advertises **8 GPUs** on each of them. When the host has `/dev/nvidia0`, setup adds `lab-gpu-1` (`workshop.runai.dev/compute=gpu`) and the NVIDIA GPU Operator manages that node only. KWOK adds `simulated-gpu-1`, `simulated-gpu-2`, and `simulated-gpu-3`. Each simulated node advertises **3 GPUs**, and a pod placed there does not start a container. Advertised GPU memory on the CPU nodes does not increase physical VM capacity. The four CPU nodes are labeled `workshop.runai.dev/compute=cpu`, `run.ai/simulated-gpu-node-pool=lab`, and `nvidia.com/gpu.deploy.operands=false`. Run:ai shows Missing Prerequisites on a `nvidia.com/gpu.present=true` node that has no `gpu-fractioning.nvidia.com/Ready=True` condition. `scripts/mark-fake-gpu-nodes.py` sets that condition on the CPU nodes. Fractioning itself runs only on `lab-gpu-1`. ServiceLB is enabled only on the control-plane node, which publishes host ports 80 and 443.
+k3d runs four CPU nodes on the VM: `lab-control-plane`, `lab-worker-1`, `lab-worker-2`, and `lab-worker-3`. These nodes have real kubelets, so a scheduled pod starts and its logs are container logs. The fake-gpu device plugin advertises **8 GPUs** on each of them. When the host has `/dev/nvidia0`, setup adds `lab-gpu-1` (`workshop.runai.dev/compute=gpu`) and the NVIDIA GPU Operator manages that node only. Advertised GPU memory on the CPU nodes does not increase physical VM capacity. The four CPU nodes are labeled `workshop.runai.dev/compute=cpu`, `run.ai/simulated-gpu-node-pool=lab`, and `nvidia.com/gpu.deploy.operands=false`. Run:ai shows Missing Prerequisites on a `nvidia.com/gpu.present=true` node that has no `gpu-fractioning.nvidia.com/Ready=True` condition. `scripts/mark-fake-gpu-nodes.py` sets that condition on the CPU nodes. Fractioning itself runs only on `lab-gpu-1`. ServiceLB is enabled only on the control-plane node, which publishes host ports 80 and 443.
 
 ### CPU-only and physical GPU behavior
 
-`CPU_ONLY_LAB=true` in `.env` is the default. That flag installs fake-gpu-operator on the CPU nodes. It does not read `config.yaml`. `gpuOperator.mode: skip` keeps the Run:ai installer from installing a second GPU Operator. Role `09-gpu-operator` installs the real operator when the host device exists. The `real` label marks the four CPU nodes. With the flag on, each of those nodes advertises eight H100 GPUs and each KWOK node advertises three.
+`CPU_ONLY_LAB=true` in `.env` is the default. That flag installs fake-gpu-operator on the CPU nodes. It does not read `config.yaml`. `gpuOperator.mode: skip` keeps the Run:ai installer from installing a second GPU Operator. Role `09-gpu-operator` installs the real operator when the host device exists. With the flag on, each of the four CPU nodes advertises eight H100 GPUs.
 
 | Capability | This lab |
 | --- | --- |
 | Website, Run:ai UI, governance, KAI/KRM, Workload Map scheduling | Available |
-| Eight fake GPUs on each k3d node, plus nine on the KWOK nodes | Available after the `06-fake-gpu-operator` role |
+| Eight fake GPUs on each of the four k3d nodes | Available after the `06-fake-gpu-operator` role |
 | Real CUDA execution, GPU utilization, GPU memory enforcement | Available on `lab-gpu-1` after `09-gpu-operator` when the host has a GPU |
 | Fractional JobSet UI exercise targeting a physical GPU | Read the walkthrough. Submission needs a physical GPU and the real operator |
 
-Fake GPU Operator supplies simulated `nvidia.com/gpu` capacity on the CPU nodes. The four CPU nodes are labeled `nvidia.com/gpu.present=true`, and the fake status exporter adds `nvidia.com/gpu.count`, `nvidia.com/gpu.product`, and `nvidia.com/gpu.memory`. The Run:ai UI lists a node from those labels. The KWOK nodes stay `nvidia.com/gpu.present=false`. `lab-gpu-1` is left for the real operator, which writes the physical GPU's own labels.
+Fake GPU Operator supplies simulated `nvidia.com/gpu` capacity on the CPU nodes. The four CPU nodes are labeled `nvidia.com/gpu.present=true`, and the fake status exporter adds `nvidia.com/gpu.count`, `nvidia.com/gpu.product`, and `nvidia.com/gpu.memory`. The Run:ai UI lists a node from those labels. `lab-gpu-1` is left for the real operator, which writes the physical GPU's own labels.
 
 Each k3d node runs K3s with `runc`. The containerd socket paths in `config.yaml` are paths inside a k3d node, which is what a hostPath mount sees. Role `09-gpu-operator` passes those paths to the toolkit on `lab-gpu-1`. Host-level containerd NRI is not configured for this k3d topology.
 
@@ -77,7 +77,7 @@ See [exact launch settings](brev/launchable.md) and the VM requirements above be
 ./scripts/brev-setup.sh
 ```
 
-Bootstrap prepares host tools and the four-node k3d cluster, adds three KWOK nodes, installs Helm, stages a private learner workspace, prepares Gateway/TLS/DNS, installs fake-gpu-operator, stages the installer, starts the website, installs Run:ai through the `08-runai` Ansible role, and preloads node pools, projects, and sample trainings through `10-workload-preload`. Output streams to the launch log and `~/setup.log`; required failures propagate. Simulated GPU capacity is ready before Run:ai starts.
+Bootstrap prepares host tools and the four-node k3d cluster, installs Helm, stages a private learner workspace, prepares Gateway/TLS/DNS, installs fake-gpu-operator, stages the installer, starts the website, installs Run:ai through the `08-runai` Ansible role, and preloads node pools, projects, and sample trainings through `10-workload-preload`. Output streams to the launch log and `~/setup.log`; required failures propagate. Simulated GPU capacity is ready before Run:ai starts.
 
 Platform installation is part of `brev-setup.sh`; learners do not need to invoke the installer. The new role runs the staged installer directly, as `ubuntu`, against the repository's `config.yaml` and the lab kubeconfig. Its working directory is the prepared workspace so the existing certificate paths resolve correctly. `--yes` disables prompts; preflight remains enabled. Default timeouts are 15 minutes per step and 60 minutes overall, with a 65-minute Ansible async deadline per attempt. Ansible retries at most twice, 30 seconds apart, for recognized API transport failures; configuration and other failures stop immediately.
 
@@ -118,7 +118,7 @@ The existing networking modules generate a private lab CA and certificates, conf
 | Lesson | Core minutes | Observable outcome |
 | --- | ---: | --- |
 | Overview | 5 | Identify who Run:ai helps and distinguish the control plane from cluster services |
-| Orientation and inventory | 5 | Inspect the four k3d nodes, the three KWOK nodes, and count simulated GPU capacity |
+| Orientation and inventory | 5 | Inspect the four k3d nodes and count fake GPU capacity |
 | Platform configuration and installation | 15 | Read config.yaml, inspect installed services, and open the platform UI |
 | KAI Scheduler | 20 | Read queues, priorities, groups, and existing scheduling events |
 | KAI Resource Management | 15 | Explain the problem, architecture, policy objects, and derived scheduler resources |
@@ -139,7 +139,6 @@ The 132-minute core path is self-paced. Allow additional bootstrap time for cold
 ansible/       local inventory and ordered provisioning roles
 config/        shared default pins and environment inputs
 scripts/       Brev launcher, teardown, preflight, and focused networking/asset helpers
-kwok/          KWOK node manifests and fake-gpu-operator values
 web/           Next.js + MDX course and node-pty WebSocket server
 brev/          exact launch requirements and access configuration
 tests/         bootstrap configuration, launcher, and workspace checks
@@ -154,10 +153,9 @@ tests/         bootstrap configuration, launcher, and workspace checks
 | `00-host` | `host` | Host packages and system Node.js; remove conflicting distro `libnode-dev` before NodeSource installation |
 | `01-k3s` | `cluster`, `k3s`, `k3d` | Four-node k3d cluster, pinned k3s image, private kubeconfig, node labels |
 | `02-tooling` | `tooling`, `helm` | Pinned, checksum-verified Helm; kubectl is installed for the pinned Kubernetes version |
-| `03-workspace` | `workspace` | Exercise assets and checkout location; preserve learner edits |
+| `03-workspace` | `workspace` | JobSet registration script and checkout location |
 | `04-platform` | `platform`, `networking` | Gateway/TLS/DNS helpers, host listener check, installer staging |
-| `05-simulation` | `simulation`, `workers` | KWOK controller, stages, and the three scheduling-only nodes |
-| `06-fake-gpu-operator` | `simulation`, `fake-gpu-operator` | fake-gpu-operator KWOK GPU capacity when `CPU_ONLY_LAB=true`; chart version `FAKE_GPU_OPERATOR_VERSION` |
+| `06-fake-gpu-operator` | `simulation`, `fake-gpu-operator` | fake-gpu-operator capacity on the CPU nodes when `CPU_ONLY_LAB=true`; chart version `FAKE_GPU_OPERATOR_VERSION` |
 | `07-workshop` | `workshop` | Website build, environment file, systemd service, HTTP readiness |
 | `08-runai` | `runai` | Non-interactive Run:ai installation with the staged installer, explicit kubeconfig, timeouts, and persistent diagnostics |
 | `10-workload-preload` | `workload-preload` | Admin-token preload of the fake-gpu and real-gpu node pools, five project quotas, and the thirteen sample trainings |
@@ -206,7 +204,7 @@ cd web
 npm run build
 ```
 
-Local checks do not establish cluster readiness. Validate a clean setup and a rerun, platform installation, nine simulated GPUs, service restart, private kubeconfig access, and external browser/WebSocket access. Verify that the control-plane node advertises no GPUs and that the three workers do. Run:ai installation is the final Ansible role. fake-gpu-operator runs after the workers are labeled and before that role.
+Local checks do not establish cluster readiness. Validate a clean setup and a rerun, platform installation, eight fake GPUs on each of the four k3d nodes, service restart, private kubeconfig access, and external browser/WebSocket access. Run:ai installation is followed by workload preload. fake-gpu-operator runs after the nodes are labeled and before the Run:ai role.
 
 ## Reset and cleanup
 
@@ -232,4 +230,4 @@ Node.js, Helm, yq, and the apt packages from setup remain installed. Destroy the
 - [Workload Map](https://github.com/dsx-ai-factory/workload-map/tree/main)
 - [GPU Fractioning Operator](https://github.com/kai-scheduler/gpu-fractioning#gpu-fractioning-operator)
 
-The original `kai-scheduler-101` workshop was used as a read-only design/code reference. Its UI patterns were adapted; its source repository was not modified. Upstream-derived KWOK stages retain their source/license attribution.
+The original `kai-scheduler-101` workshop was used as a read-only design/code reference. Its UI patterns were adapted; its source repository was not modified.

@@ -13,7 +13,7 @@ controlPlane:
 
   version: "3.0.26" # Workshop pin
   customHelmValues:
-    # Keep platform components on the CPU nodes, off the GPU node and simulated nodes.
+    # Keep platform components on the CPU nodes and off the GPU node.
     "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].key": workshop.runai.dev/compute
     "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].operator": In
     "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values[0]": cpu

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Make the k3d agents match the three real worker names.
+"""Make the k3d agents match the three worker names.
 
 Creates any missing agent, then deletes agents whose Kubernetes node name is
-not one of those workers. KWOK nodes are not k3d containers and are left alone.
+not one of those workers. A Kubernetes node with no matching k3d container is
+deleted.
 """
 
 import argparse
@@ -160,10 +161,6 @@ def main():
         meta = item["metadata"]
         name = meta["name"]
         if name in kept:
-            continue
-        annotations = meta.get("annotations") or {}
-        labels = meta.get("labels") or {}
-        if annotations.get("kwok.x-k8s.io/node") == "fake" or labels.get("type") == "kwok":
             continue
         print(f"deleting stale node {name}")
         run(["kubectl", "--kubeconfig", args.kubeconfig, "delete", "node", name, "--wait=true"])

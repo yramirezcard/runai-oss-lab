@@ -248,7 +248,7 @@ controlPlane:
 
 Bootstrap adds this affinity under **both** `controlPlane.customHelmValues` and `cluster.customHelmValues`. The snapshot shows the control plane copy.
 
-The required affinity selects nodes labeled `workshop.runai.dev/compute: cpu`, keeping platform services on the CPU nodes and off the GPU node and simulated nodes. It supplements the component settings shown above in the rendered configuration.
+The required affinity selects nodes labeled `workshop.runai.dev/compute: cpu`, keeping platform services on the CPU nodes and off the GPU node. It supplements the component settings shown above in the rendered configuration.
 
 </div>
 </ConfigurationColumns>
@@ -275,7 +275,7 @@ helm list -A
 
 ** Explore the services installed by bootstrap and the installer: **
 
-Inspect the fake-gpu-operator pods. The device plugin runs on each k3d node and advertises eight GPUs there. The KWOK plugin publishes three GPUs on each simulated node, where a GPU pod is scheduled and no container starts.
+Inspect the fake-gpu-operator pods. The device plugin runs on each k3d node and advertises eight GPUs there. A GPU pod scheduled to one of those nodes starts, and its logs are container logs.
 
 ```bash
 kubectl get pods -n lab-simulation -o wide

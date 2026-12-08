@@ -1,6 +1,5 @@
-# FGO v0.2.0. The device plugin registers nvidia.com/gpu with the four real
-# k3d kubelets. The KWOK plugin publishes capacity onto the scheduling-only
-# nodes. A pod on a lab node starts; a pod on a KWOK node does not.
+# FGO v0.2.0. The device plugin registers nvidia.com/gpu with the four k3d
+# kubelets. The chart's KWOK plugins stay off: this lab has no KWOK nodes.
 gpuOperator:
   enabled: false
 runtimeClass:
@@ -11,13 +10,12 @@ devicePlugin:
     pullPolicy: IfNotPresent
     repository: ghcr.io/run-ai/fake-gpu-operator/device-plugin
 kwokGpuDevicePlugin:
-  enabled: true
-  image:
-    pullPolicy: IfNotPresent
-    repository: ghcr.io/run-ai/fake-gpu-operator/kwok-gpu-device-plugin
+  enabled: false
 draPlugin:
   enabled: false
 kwokDraPlugin:
+  enabled: false
+kwokComputeDomainDraPlugin:
   enabled: false
 migFaker:
   enabled: false
@@ -48,10 +46,6 @@ topology:
   nodePools:
     lab:
       gpuCount: 8
-      gpuProduct: NVIDIA-H100-80GB-HBM3
-      gpuMemory: 81920
-    workshop:
-      gpuCount: 3
       gpuProduct: NVIDIA-H100-80GB-HBM3
       gpuMemory: 81920
 topologyServer:

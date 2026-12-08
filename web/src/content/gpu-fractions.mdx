@@ -1,5 +1,5 @@
 <Callout type="warning" title="Real GPU required for the hands-on">
-Use the lab's physical GPU node for this section. KWOK nodes cannot run CUDA, enforce GPU memory limits, or produce real GPU usage measurements. On CPU-only VMs, read the explanations and inspect the API/controller, but skip real device, daemon, CUDA and memory enforcement checks. GPU Operator installs the GPU stack after bootstrap; host `nvidia-smi` is not required.
+Use the lab's physical GPU node for this section. The CPU nodes advertise fake GPUs, so they cannot run CUDA, enforce GPU memory limits, or produce real GPU usage measurements. On CPU-only VMs, read the explanations and inspect the API/controller, but skip real device, daemon, CUDA and memory enforcement checks. GPU Operator installs the GPU stack after bootstrap; host `nvidia-smi` is not required.
 </Callout>
 
 A terminal session, a model kept warm for fast responses, and a small inference service may each use only part of a GPU's memory, however giving each workload a whole GPU leaves memory idle.

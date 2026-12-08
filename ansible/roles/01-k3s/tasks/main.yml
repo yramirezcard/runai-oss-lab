@@ -350,7 +350,7 @@
   register: control_plane_label
   changed_when: "'labeled' in control_plane_label.stdout"
 
-- name: Label the three k3d workers as real pod nodes
+- name: Label the three k3d workers
   ansible.builtin.command:
     argv:
       - kubectl
@@ -389,7 +389,7 @@
   register: workshop_nodes
   changed_when: false
 
-- name: Require the control-plane node and three real workers
+- name: Require the control-plane node and three workers
   ansible.builtin.assert:
     that:
       - ([k3d_server_node] + k3d_worker_nodes) | difference((workshop_nodes.stdout | from_json)['items'] | map(attribute='metadata.name') | list) | length == 0

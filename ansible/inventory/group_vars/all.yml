@@ -14,8 +14,6 @@ k3d_worker_nodes:
 # Extra k3d agent that receives the host GPU. CPU agents stay on fake-gpu-operator.
 k3d_gpu_node: lab-gpu-1
 gpu_operator_version: v26.7.1
-kwok_version: "{{ lookup('env', 'KWOK_VERSION') }}"
-enable_kwok_nodes: "{{ lookup('env', 'ENABLE_KWOK_NODES') | default('false', true) }}"
 helm_version: "{{ lookup('env', 'HELM_VERSION') }}"
 yq_version: "{{ lookup('env', 'YQ_VERSION') }}"
 fake_gpu_operator_version: "{{ lookup('env', 'FAKE_GPU_OPERATOR_VERSION') }}"

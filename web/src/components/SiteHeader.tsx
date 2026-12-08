@@ -19,7 +19,7 @@ export function SiteHeader() {
       </Link>
       <div className="ml-auto flex items-center gap-2 text-[0.72rem] text-[var(--color-fg-mut)]">
         <SearchButton />
-        <span className="hidden rounded-full border border-[var(--color-kai-dim)] px-2.5 py-1 text-[var(--color-kai-bright)] md:inline-block">1 real node · 3 simulated nodes</span>
+        <span className="hidden rounded-full border border-[var(--color-kai-dim)] px-2.5 py-1 text-[var(--color-kai-bright)] md:inline-block">4 CPU nodes · 1 GPU node</span>
         <ThemeToggle />
       </div>
       <CommandPalette />

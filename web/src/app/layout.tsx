@@ -5,7 +5,7 @@ import { SiteHeader } from "@/components/SiteHeader";
 export const metadata: Metadata = {
   title: "Run:ai 3.0 Lab - Self-Paced, Hands-On",
   description:
-    "Install Run:ai and explore its four open source modules on a mixed real and simulated GPU cluster.",
+    "Install Run:ai and explore its four open source modules on a cluster with fake GPUs and one physical GPU.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
