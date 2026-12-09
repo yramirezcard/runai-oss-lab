@@ -1,9 +1,12 @@
 ---
-- name: Ensure the learner workspace exists
+- name: Ensure the learner workspace and its scripts directory exist
   ansible.builtin.file:
-    path: "{{ lab_workspace }}"
+    path: "{{ item }}"
     state: directory
     mode: "0755"
+  loop:
+    - "{{ lab_workspace }}"
+    - "{{ lab_workspace }}/scripts"
 
 - name: Stage the JobSet registration script
   ansible.builtin.copy:

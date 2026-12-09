@@ -235,6 +235,46 @@
       - --wait
   changed_when: true
 
+- name: Inspect kubectl
+  ansible.builtin.command:
+    argv: [kubectl, version, --client, -o, json]
+  register: kubectl_client
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Install the kubectl release that matches the pinned k3s version
+  when: >-
+    kubectl_client.rc != 0 or
+    (kubectl_client.stdout | from_json).clientVersion.gitVersion != kubectl_version
+  block:
+    - name: Download the kubectl checksum
+      ansible.builtin.get_url:
+        url: "https://dl.k8s.io/release/{{ kubectl_version }}/bin/linux/amd64/kubectl.sha256"
+        dest: /tmp/runai-kubectl.sha256
+        mode: "0644"
+    - name: Read the kubectl checksum
+      ansible.builtin.command:
+        argv: [awk, "NF { print $1; exit }", /tmp/runai-kubectl.sha256]
+      register: kubectl_sha
+      changed_when: false
+      failed_when: kubectl_sha.stdout | length != 64
+    - name: Download kubectl
+      ansible.builtin.get_url:
+        url: "https://dl.k8s.io/release/{{ kubectl_version }}/bin/linux/amd64/kubectl"
+        dest: /tmp/runai-kubectl
+        checksum: "sha256:{{ kubectl_sha.stdout }}"
+        mode: "0755"
+    - name: Publish kubectl
+      become: true
+      ansible.builtin.copy:
+        src: /tmp/runai-kubectl
+        dest: /usr/local/bin/kubectl
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0755"
+
 # k3d is told not to update the default kubeconfig. Alignment talks to the
 # API, so the private copy has to exist before that step. A rerun after
 # teardown deletes the file and would otherwise fail on a brand-new cluster.
@@ -280,46 +320,6 @@
       - (((aligned_clusters.stdout | from_json) | selectattr('name', 'equalto', k3d_cluster_name) | first).agentsRunning | int) >= (k3d_agents | int)
       - (((aligned_clusters.stdout | from_json) | selectattr('name', 'equalto', k3d_cluster_name) | first).agentsRunning | int) <= ((k3d_agents | int) + 1)
     fail_msg: The k3d cluster must keep its server, three CPU agents, and at most one GPU agent.
-
-- name: Inspect kubectl
-  ansible.builtin.command:
-    argv: [kubectl, version, --client, -o, json]
-  register: kubectl_client
-  changed_when: false
-  failed_when: false
-  check_mode: false
-
-- name: Install the kubectl release that matches the pinned k3s version
-  when: >-
-    kubectl_client.rc != 0 or
-    (kubectl_client.stdout | from_json).clientVersion.gitVersion != kubectl_version
-  block:
-    - name: Download the kubectl checksum
-      ansible.builtin.get_url:
-        url: "https://dl.k8s.io/release/{{ kubectl_version }}/bin/linux/amd64/kubectl.sha256"
-        dest: /tmp/runai-kubectl.sha256
-        mode: "0644"
-    - name: Read the kubectl checksum
-      ansible.builtin.command:
-        argv: [awk, "NF { print $1; exit }", /tmp/runai-kubectl.sha256]
-      register: kubectl_sha
-      changed_when: false
-      failed_when: kubectl_sha.stdout | length != 64
-    - name: Download kubectl
-      ansible.builtin.get_url:
-        url: "https://dl.k8s.io/release/{{ kubectl_version }}/bin/linux/amd64/kubectl"
-        dest: /tmp/runai-kubectl
-        checksum: "sha256:{{ kubectl_sha.stdout }}"
-        mode: "0755"
-    - name: Publish kubectl
-      become: true
-      ansible.builtin.copy:
-        src: /tmp/runai-kubectl
-        dest: /usr/local/bin/kubectl
-        remote_src: true
-        owner: root
-        group: root
-        mode: "0755"
 
 - name: Wait for the Kubernetes API
   ansible.builtin.command:
