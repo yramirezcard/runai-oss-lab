@@ -1,4 +1,4 @@
-import { Info, Lightbulb, AlertTriangle, FlaskConical, KeyRound } from "lucide-react";
+import { Info, Lightbulb, AlertTriangle, FlaskConical, KeyRound, Eye } from "lucide-react";
 import type { ReactNode } from "react";
 
 const KINDS = {
@@ -7,6 +7,7 @@ const KINDS = {
   warn: { icon: AlertTriangle, color: "#e0a800", label: "Heads up" },
   lab: { icon: FlaskConical, color: "var(--color-kai-bright)", label: "In the lab" },
   exam: { icon: KeyRound, color: "#a78bfa", label: "Exam tip" },
+  observe: { icon: Eye, color: "var(--color-kai-bright)", label: "Key Observations" },
 } as const;
 
 export function Callout({ type = "note", title, children }: { type?: keyof typeof KINDS; title?: string; children: ReactNode }) {

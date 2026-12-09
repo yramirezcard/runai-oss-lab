@@ -26,7 +26,7 @@
           - kubectl
           - label
           - namespace
-          - lab-simulation
+          - fake-gpu-operator
           - pod-security.kubernetes.io/enforce=privileged
           - pod-security.kubernetes.io/warn=privileged
           - --overwrite
@@ -37,7 +37,7 @@
     - name: Create the simulator namespace before labeling it
       when: simulation_namespace.rc != 0
       ansible.builtin.command:
-        argv: [kubectl, create, namespace, lab-simulation]
+        argv: [kubectl, create, namespace, fake-gpu-operator]
       changed_when: true
 
     - name: Mark the simulator namespace privileged
@@ -46,7 +46,7 @@
           - kubectl
           - label
           - namespace
-          - lab-simulation
+          - fake-gpu-operator
           - pod-security.kubernetes.io/enforce=privileged
           - pod-security.kubernetes.io/warn=privileged
           - --overwrite
@@ -63,7 +63,7 @@
           - --version
           - "{{ fake_gpu_operator_chart_version }}"
           - --namespace
-          - lab-simulation
+          - fake-gpu-operator
           - --create-namespace
           - --values
           - "{{ role_path }}/files/values.yaml"
@@ -94,13 +94,13 @@
     - name: Prove a GPU pod runs on a k3d lab node
       ansible.builtin.shell: |
         set -euo pipefail
-        kubectl delete pod lab-real-training -n lab-simulation --ignore-not-found --wait=true
+        kubectl delete pod lab-real-training -n fake-gpu-operator --ignore-not-found --wait=true
         cat <<'EOF' | kubectl apply -f -
         apiVersion: v1
         kind: Pod
         metadata:
           name: lab-real-training
-          namespace: lab-simulation
+          namespace: fake-gpu-operator
         spec:
           restartPolicy: Never
           nodeSelector:
@@ -114,15 +114,15 @@
                 limits:
                   nvidia.com/gpu: "1"
         EOF
-        kubectl wait --for=condition=Ready pod/lab-real-training -n lab-simulation --timeout=180s
-        real_node="$(kubectl get pod lab-real-training -n lab-simulation -o jsonpath='{.spec.nodeName}')"
+        kubectl wait --for=condition=Ready pod/lab-real-training -n fake-gpu-operator --timeout=180s
+        real_node="$(kubectl get pod lab-real-training -n fake-gpu-operator -o jsonpath='{.spec.nodeName}')"
         printf 'running:%s\n' "$real_node"
         case "$real_node" in
           lab-control-plane|lab-worker-1|lab-worker-2|lab-worker-3) ;;
           *) echo "Real pod landed on ${real_node}" >&2; exit 1 ;;
         esac
-        kubectl logs pod/lab-real-training -n lab-simulation | grep -q real-pod-step-1
-        kubectl delete pod lab-real-training -n lab-simulation --wait=true
+        kubectl logs pod/lab-real-training -n fake-gpu-operator | grep -q real-pod-step-1
+        kubectl delete pod lab-real-training -n fake-gpu-operator --wait=true
       args:
         executable: /bin/bash
       changed_when: true

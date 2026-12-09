@@ -38,6 +38,13 @@
   --hl-attr:    #ffcb6b;
   --hl-built:   #7fdbff;
 
+  /* accent tones for diagram cards */
+  --tone-green:  #a3d940;
+  --tone-blue:   #8abcf9;
+  --tone-purple: #c4a3f5;
+  --tone-amber:  #f4c16c;
+  --tone-teal:   #7bd5c7;
+
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
   --font-sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
@@ -77,6 +84,12 @@
   --hl-title:   #1a56c4;
   --hl-attr:    #b25000;
   --hl-built:   #0b6b86;
+
+  --tone-green:  #467000;
+  --tone-blue:   #245caa;
+  --tone-purple: #7943ab;
+  --tone-amber:  #8f590b;
+  --tone-teal:   #18756a;
 }
 html { transition: background-color 0.15s ease; }
 

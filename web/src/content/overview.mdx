@@ -1,7 +1,5 @@
 ## 1. Meet NVIDIA Run:ai
 
-By the end of this overview, you should be able to explain who Run:ai helps and distinguish its control plane from its cluster services. No installation or terminal is needed; this chapter leaves your environment unchanged.
-
 NVIDIA Run:ai helps teams operate shared GPU infrastructure on Kubernetes. This open-source platform brings resource allocation, workload scheduling, and operational visibility together for development, training, and inference across on-premises and cloud environments.
 
 ### What can you do with Run:ai?
@@ -14,8 +12,6 @@ NVIDIA Run:ai helps teams operate shared GPU infrastructure on Kubernetes. This 
 
 These capabilities connect three goals: better infrastructure utilization, clearer resource ownership, and faster AI development. See NVIDIA’s [v3.0 overview](https://docs.nvidia.com/run-ai/self-hosted/v3.0/documentation/getting-started/overview) for the role-by-role guide.
 
-First-login onboarding guides administrators through cluster setup, SSO, and team invitations; practitioners are guided toward their first workspace.
-
 
 ## 3. Platform Components
 
@@ -25,8 +21,6 @@ NVIDIA Run:ai has two system components, both deployed on Kubernetes:
 - **Run:ai cluster:** the execution-side services for scheduling, workload management, researcher access, and metrics aggregation. They manage workloads on GPU and CPU nodes and synchronize metadata and operational metrics with the control plane over a cluster-initiated HTTPS connection.
 
 <PlatformComponents />
-
-The diagram follows NVIDIA’s [architecture guide](https://docs.nvidia.com/run-ai/self-hosted/v3.0/documentation/getting-started/architecture). In this lab, both components share one Kubernetes cluster.
 
 ## 4. Run:ai and related open-source projects
 

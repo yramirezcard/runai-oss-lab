@@ -31,7 +31,7 @@ export const CURRICULUM: Part[] = [
         slug: "orientation",
         title: "Your AI factory lab",
         blurb:
-          "See how one VM runs five k3d nodes: a fake H100 fleet on four CPU nodes, and one physical L4 beside it.",
+          "See how one VM runs five k3d nodes: a fake H100 fleet on four CPU nodes, and one real GPU beside it.",
         minutes: 8,
         hasLab: true,
         optional: false,

@@ -2,6 +2,8 @@ import { RunaiModuleConnections, RunaiPlatformCapabilities } from "@/components/
 import { GpuComputeSharingModes } from "@/components/GpuComputeSharingModes";
 import type { MDXComponents } from "mdx/types";
 import { Callout } from "@/components/Callout";
+import { ExpectedOutput } from "@/components/ExpectedOutput";
+import { ReclaimStrategies } from "@/components/ReclaimStrategies";
 import { Lane } from "@/components/Lane";
 import { CodeBlock } from "@/components/CodeBlock";
 import { AppLaunchButton } from "@/components/AppLaunchButton";
@@ -30,6 +32,8 @@ const components: MDXComponents = {
   PreemptionAnimation,
   SchedulingCycle,
   Callout,
+  ExpectedOutput,
+  ReclaimStrategies,
   Lane,
   RunaiFeatures,
   RunaiOrganization,

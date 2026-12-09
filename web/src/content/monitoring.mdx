@@ -12,11 +12,49 @@ The [`runai report`](https://docs.nvidia.com/run-ai/self-hosted/reference/cli/ru
 runai report --help
 ```
 
+<ExpectedOutput>
+
+```output
+[Experimental] report management
+
+Usage:
+  runai report [flags]
+  runai report [command]
+
+Available Commands:
+  metrics     [Experimental] metrics management
+
+Flags:
+  -h, --help   help for report
+```
+
+</ExpectedOutput>
+
 ```bash shell="Metrics help"
 runai report metrics --help
 ```
 
-`metrics config` sets that local log. `--metrics enabled` turns collection on, and `--type local` writes the log on this VM. The command itself prints nothing when it succeeds, so the cell confirms the setting on the next line.
+<ExpectedOutput>
+
+```output
+[Experimental] metrics management
+
+Usage:
+  runai report metrics [flags]
+  runai report metrics [command]
+
+Available Commands:
+  clear       metrics logs deletion
+  config      metrics configuration
+  output      metrics logs output
+
+Flags:
+  -h, --help   help for metrics
+```
+
+</ExpectedOutput>
+
+`metrics config` configures that local log. `--metrics enabled` turns collection on, and `--type local` writes the log on this VM. The command itself prints nothing when it succeeds, so the cell confirms the setting on the next line.
 
 ```bash shell="Enable local metrics"
 set -euo pipefail
@@ -24,13 +62,30 @@ runai report metrics config --metrics enabled --type local
 echo "Local CLI metrics: enabled"
 ```
 
-Read the recent lines. Further CLI commands append to the same log.
+<ExpectedOutput>
+
+```output
+Local CLI metrics: enabled
+```
+
+</ExpectedOutput>
+
+Read the most recent lines. Further CLI commands append to the same log.
 
 ```bash shell="Metrics log"
 runai report metrics output --tail 20
 ```
 
-`runai report metrics clear` deletes those local log files. Leave the log in place so the output above remains readable.
+<ExpectedOutput>
+
+```output
+2026-12-09T11:41:02Z command="runai report metrics config" duration=38ms status=success
+2026-12-09T11:41:09Z command="runai report metrics output" duration=12ms status=success
+```
+
+</ExpectedOutput>
+
+`runai report metrics clear` deletes those local log files. Leave the log in place so that the output above remains readable.
 
 `runai node list` is the current inventory, the same cluster view as **Resources → Nodes**. It is a snapshot of nodes and GPU counts, separate from a historical consumption CSV.
 
@@ -38,7 +93,20 @@ runai report metrics output --tail 20
 runai node list
 ```
 
-On this mixed lab, use the physical NVIDIA GPU row when you talk about physical utilization. Allocations on the CPU nodes use fake GPU capacity, and they do not establish GPU work or throughput.
+<ExpectedOutput>
+
+```output
+NODE                STATUS   NODE POOL   GPU TYPE                GPU DEVICES   ALLOCATED GPUS
+lab-control-plane   Ready    fake-gpu    NVIDIA-H100-80GB-HBM3   8             8
+lab-gpu-1           Ready    real-gpu    NVIDIA-<GPU-model>      1             0
+lab-worker-1        Ready    fake-gpu    NVIDIA-H100-80GB-HBM3   8             8
+lab-worker-2        Ready    fake-gpu    NVIDIA-H100-80GB-HBM3   8             8
+lab-worker-3        Ready    fake-gpu    NVIDIA-H100-80GB-HBM3   8             6
+```
+
+</ExpectedOutput>
+
+In this mixed lab, use the physical NVIDIA GPU row when you talk about physical utilization. Allocations on the CPU nodes use fake GPU capacity, and they do not establish GPU work or throughput.
 
 </Lane>
 

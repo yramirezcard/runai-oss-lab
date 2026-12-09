@@ -25,19 +25,19 @@ LABEL_KEY = preload.LABEL_KEY
 UTILIZATION = preload.UTILIZATION
 
 EXPECTED_WORKLOADS = (
-    {"name": "lee-train1", "project": "image-generation", "gpu": 8},
-    {"name": "lee-train2", "project": "image-generation", "gpu": 4},
-    {"name": "almir-train1", "project": "voice-to-text", "gpu": 1},
-    {"name": "wes-train1", "project": "llm", "gpu": 4},
-    {"name": "wes-train2", "project": "voice-to-text", "gpu": 2},
-    {"name": "wes-train3", "project": "voice-to-text", "gpu": 2},
-    {"name": "rob-train1", "project": "voice-to-text", "gpu": 2},
-    {"name": "rob-train2", "project": "voice-to-text", "gpu": 1},
-    {"name": "rob-train3", "project": "text-to-voice", "gpu": 1},
-    {"name": "steve-train1", "project": "voice-to-text", "gpu": 2},
-    {"name": "steve-train2", "project": "text-to-voice", "gpu": 1},
-    {"name": "steve-train3", "project": "text-to-voice", "gpu": 1},
-    {"name": "steve-train4", "project": "text-to-voice", "gpu": 1},
+    {"name": "sdxl-finetune", "project": "image-generation", "gpu": 8},
+    {"name": "image-upscaler", "project": "image-generation", "gpu": 4},
+    {"name": "keyword-spotting", "project": "voice-to-text", "gpu": 1},
+    {"name": "llama-sft", "project": "llm", "gpu": 4},
+    {"name": "whisper-finetune", "project": "voice-to-text", "gpu": 2},
+    {"name": "asr-multilingual", "project": "voice-to-text", "gpu": 2},
+    {"name": "asr-noisy-audio", "project": "voice-to-text", "gpu": 2},
+    {"name": "speaker-diarization", "project": "voice-to-text", "gpu": 1},
+    {"name": "tts-vocoder", "project": "text-to-voice", "gpu": 1},
+    {"name": "asr-accent-adapt", "project": "voice-to-text", "gpu": 2},
+    {"name": "tts-voice-clone", "project": "text-to-voice", "gpu": 1},
+    {"name": "tts-prosody", "project": "text-to-voice", "gpu": 1},
+    {"name": "tts-multispeaker", "project": "text-to-voice", "gpu": 1},
 )
 
 
@@ -148,7 +148,7 @@ class PreloadSpecTests(unittest.TestCase):
 
     def test_training_uses_the_legacy_image_and_names_its_pool(self):
         body = workload_body(
-            {"name": "lee-train1", "project": "image-generation", "gpu": 8},
+            {"name": "sdxl-finetune", "project": "image-generation", "gpu": 8},
             "4500002",
             "cluster-1",
             "fake-gpu",

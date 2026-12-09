@@ -4,8 +4,6 @@ import { useId, useState } from "react";
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Boxes, Cpu, ExternalLink, Gauge, Layers3, Network, Workflow, type LucideIcon } from "lucide-react";
-import styles from "./RunaiProjects.module.css";
-
 type Project = {
   id: string;
   name: string;
@@ -89,46 +87,51 @@ export function RunaiProjects() {
     return <button
       key={project.id}
       type="button"
-      className={styles.project}
+      className="relative flex w-full min-w-0 cursor-pointer flex-col overflow-hidden rounded-[.6rem] border border-[var(--color-line-2)] bg-[var(--color-panel)] p-4 text-left transition-colors hover:border-[var(--color-kai-bright)] hover:bg-[var(--color-panel-2)] aria-pressed:border-[var(--color-kai-bright)] aria-pressed:bg-[var(--color-chip-bg)] motion-reduce:transition-none"
       aria-pressed={selected}
       aria-controls={detailId}
       onClick={() => setActive(project)}
     >
-      <span className={styles.cardTop}><Icon size={23} aria-hidden="true" /><ArrowRight size={16} aria-hidden="true" /></span>
-      <span className={styles.projectName}>{project.name}</span>
-      <span className={styles.projectRole}>{project.role}</span>
+      <span className="mb-3 flex w-full items-center justify-between text-[var(--color-kai-bright)]"><Icon size={23} aria-hidden="true" /><ArrowRight size={16} aria-hidden="true" /></span>
+      <span className="text-[.85rem] font-semibold text-[var(--color-fg)]">{project.name}</span>
+      <span className="mt-1.5 block text-[.7rem] text-[var(--color-fg-mut)]">{project.role}</span>
       {selected && <motion.span
         layoutId={reducedMotion ? undefined : `${id}-selection`}
-        className={styles.selection}
+        className="absolute inset-x-0 bottom-0 h-[3px] bg-[var(--color-kai)]"
         transition={{ duration: reducedMotion ? 0 : 0.2 }}
         aria-hidden="true"
       />}
     </button>;
   }
 
-  return <figure className={`not-prose ${styles.explorer}`}>
-    <figcaption className={styles.caption}>
-      <span className={styles.eyebrow}>One platform · modular building blocks</span>
-      <span className={styles.captionTitle}>Explore the Run:ai open-source projects</span>
-      <span className={styles.hint}>Select a project to discover its role. Use Tab and Enter to explore with a keyboard.</span>
+  const eyebrow = "text-[.7rem] font-bold uppercase tracking-[.09em] text-[var(--color-kai-bright)]";
+  const groupLabel = "mb-3 text-[.65rem] font-bold uppercase tracking-[.08em] text-[var(--color-fg-mut)]";
+  const grid = "grid gap-2.5 min-[480px]:grid-cols-2";
+  const link = "inline-flex items-center gap-1.5 text-xs";
+
+  return <figure className="not-prose my-7 rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg-2)] p-[clamp(1rem,3vw,1.5rem)] leading-normal">
+    <figcaption className="mb-6 grid gap-2">
+      <span className={eyebrow}>One platform · modular building blocks</span>
+      <span className="text-xl font-bold text-[var(--color-fg)]">Explore the Run:ai open-source projects</span>
+      <span className="text-[.8rem] text-[var(--color-fg-mut)]">Select a project to discover its role.</span>
     </figcaption>
-    <div className={styles.layout}>
+    <div className="grid items-start gap-5 min-[1100px]:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
       <div>
-        <div className={styles.platform}>
-          <div className={styles.platformTitle}><Layers3 size={24} aria-hidden="true" />NVIDIA Run:ai platform</div>
-          <p>Integrated AI workload and GPU orchestration</p>
-          <a href="https://github.com/dsx-ai-factory/run-ai" target="_blank" rel="noreferrer">Explore the full platform <ExternalLink size={13} aria-hidden="true" /></a>
+        <div className="rounded-t-[.8rem] border border-[var(--color-kai-dim)] bg-[var(--color-chip-bg)] p-5">
+          <div className="flex items-center gap-2.5 font-bold text-[var(--color-fg)]"><Layers3 size={24} aria-hidden="true" />NVIDIA Run:ai platform</div>
+          <p className="my-2 text-[.85rem] text-[var(--color-fg-dim)]">Integrated AI workload and GPU orchestration</p>
+          <a className={link} href="https://github.com/dsx-ai-factory/run-ai" target="_blank" rel="noreferrer">Explore the full platform <ExternalLink size={13} aria-hidden="true" /></a>
         </div>
-        <div className={styles.componentGroup} role="group" aria-label="Four modular Run:ai components">
-          <div className={styles.groupLabel}>Four modular components</div>
-          <div className={styles.grid}>{components.map(projectButton)}</div>
+        <div className="rounded-b-[.8rem] border border-t-0 border-[var(--color-kai-dim)] p-4" role="group" aria-label="Four modular Run:ai components">
+          <div className={groupLabel}>Four modular components</div>
+          <div className={grid}>{components.map(projectButton)}</div>
         </div>
-        <div className={styles.relatedGroup} role="group" aria-label="Related open-source projects">
-          <div className={styles.groupLabel}>Related projects</div>
-          <div className={styles.grid}>{related.map(projectButton)}</div>
+        <div className="mt-4 rounded-[.8rem] border border-dashed border-[var(--color-line-2)] p-4" role="group" aria-label="Related open-source projects">
+          <div className={groupLabel}>Related projects</div>
+          <div className={grid}>{related.map(projectButton)}</div>
         </div>
       </div>
-      <section id={detailId} aria-labelledby={titleId} className={styles.details}>
+      <section id={detailId} aria-labelledby={titleId} className="min-w-0 rounded-[.8rem] border border-[var(--color-kai-dim)] bg-[var(--color-bg)] p-5 min-[1100px]:sticky min-[1100px]:top-20">
         <div aria-live="polite" aria-atomic="true">
           <motion.div
             key={active.id}
@@ -136,21 +139,26 @@ export function RunaiProjects() {
             animate={{ opacity: [0.65, 1], x: reducedMotion ? 0 : [8, 0] }}
             transition={{ duration: reducedMotion ? 0 : 0.2 }}
           >
-            <span className={styles.detailIcon}><active.Icon size={30} aria-hidden="true" /></span>
-            <p className={styles.eyebrow}>{isRelated ? "Related project" : "Platform component"}</p>
-            <h3 id={titleId} className={styles.detailTitle}>{active.name}</h3>
-            <p className={styles.summary}>{active.summary}</p>
-            <ul className={styles.capabilities}>{active.capabilities.map((item) => <li key={item}>{item}</li>)}</ul>
-            <div className={styles.example}><span>Where it helps</span><p>{active.example}</p></div>
-            <p className={styles.boundary}>{active.boundary}</p>
-            <div className={styles.links}>
-              <a href={active.repo} target="_blank" rel="noreferrer">Project repository <ExternalLink size={14} aria-hidden="true" /></a>
-              {active.lesson && <Link href={`/learn/${active.lesson}`}>Explore the chapter <ArrowRight size={14} aria-hidden="true" /></Link>}
+            <span className="mb-3.5 inline-flex rounded-[.7rem] bg-[var(--color-chip-bg)] p-3 text-[var(--color-kai-bright)]"><active.Icon size={30} aria-hidden="true" /></span>
+            <p className={eyebrow}>{isRelated ? "Related project" : "Platform component"}</p>
+            <h3 id={titleId} className="mt-2! mb-3.5! text-[1.35rem]! leading-tight!">{active.name}</h3>
+            <p className="m-0 text-[.9rem] leading-[1.7] text-[var(--color-fg-dim)]">{active.summary}</p>
+            <ul className="my-5 grid gap-2.5 pl-[1.1rem]! text-[.8rem] text-[var(--color-fg-dim)] marker:text-[var(--color-kai-bright)]">
+              {active.capabilities.map((item) => <li key={item} className="m-0!">{item}</li>)}
+            </ul>
+            <div className="rounded-[.6rem] bg-[var(--color-panel)] p-4">
+              <span className="text-xs font-bold text-[var(--color-fg)]">Where it helps</span>
+              <p className="mt-1.5 text-[.8rem] leading-[1.65] text-[var(--color-fg-dim)]">{active.example}</p>
+            </div>
+            <p className="my-4 text-xs leading-[1.7] text-[var(--color-fg-mut)]">{active.boundary}</p>
+            <div className="flex flex-wrap gap-3.5 border-t border-[var(--color-line)] pt-4">
+              <a className={link} href={active.repo} target="_blank" rel="noreferrer">Project repository <ExternalLink size={14} aria-hidden="true" /></a>
+              {active.lesson && <Link className={link} href={`/learn/${active.lesson}`}>Explore the chapter <ArrowRight size={14} aria-hidden="true" /></Link>}
             </div>
           </motion.div>
         </div>
       </section>
     </div>
-    <p className={styles.footer}>Use the integrated platform, adopt a component independently, or combine projects to meet your platform's needs. The boxes show project relationships, not a deployment sequence.</p>
+    <p className="mt-5 text-[.8rem] leading-[1.65] text-[var(--color-fg-mut)]">Use the integrated platform, adopt a component independently, or combine projects to meet your platform's needs. The boxes show project relationships, not a deployment sequence.</p>
   </figure>;
 }

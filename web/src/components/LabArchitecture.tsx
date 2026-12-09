@@ -72,12 +72,14 @@ function NodeCard({
   name,
   role,
   container,
+  labels = [],
   gpus,
   tone,
 }: {
   name: string;
   role: string;
   container: string;
+  labels?: string[];
   gpus: string;
   tone: Tone;
 }) {
@@ -86,6 +88,15 @@ function NodeCard({
       <div className="text-sm font-semibold text-[var(--color-fg)]">{name}</div>
       <p className="mt-0.5 text-xs text-[var(--color-fg-dim)]">{role}</p>
       <p className="mt-1 font-mono text-[11px] leading-snug text-[var(--color-fg-mut)]">{container}</p>
+      {labels.length > 0 && (
+        <ul className="mt-1.5 flex list-none flex-col gap-0.5 p-0">
+          {labels.map((label) => (
+            <li key={label} className="break-all font-mono text-[11px] leading-snug text-[var(--color-fg-dim)]">
+              {label}
+            </li>
+          ))}
+        </ul>
+      )}
       <p className={`mt-1.5 text-xs font-semibold ${toneInk[tone]}`}>{gpus}</p>
     </div>
   );
@@ -138,6 +149,10 @@ const cpuNodes = [
   },
 ];
 
+const cpuNodeLabels = ["workshop.runai.dev/compute=cpu", "nvidia.com/gpu.deploy.operands=false"];
+
+const gpuNodeLabels = ["workshop.runai.dev/compute=gpu", "nvidia.com/gpu.deploy.*=true"];
+
 const platform = [
   {
     name: "runai-backend",
@@ -167,11 +182,6 @@ const platform = [
     name: "monitoring",
     title: "kube-prometheus-stack",
     lines: ["Metrics for the platform and the nodes"],
-  },
-  {
-    name: "jobset-system",
-    title: "JobSet v0.13.0",
-    lines: ["Controller from the upstream manifest"],
   },
 ];
 
@@ -205,7 +215,7 @@ export function LabArchitecture() {
       <figcaption className="mb-4">
         <div className="text-lg font-bold tracking-tight text-[var(--color-fg)]">One VM, the whole lab</div>
         <p className="mt-1 text-sm leading-relaxed text-[var(--color-fg-mut)]">
-          A single Brev VM runs the workshop site, a k3d cluster, a simulated H100 fleet, and one physical L4.
+          A single Brev VM runs the workshop site, a k3d cluster, a simulated H100 fleet, and one real GPU.
         </p>
       </figcaption>
 
@@ -246,9 +256,9 @@ export function LabArchitecture() {
           <Badge icon={Server} tone="neutral" />
           <div>
             <Kicker tone="neutral">Brev VM · host</Kicker>
-            <div className="mt-1 text-sm font-semibold text-[var(--color-fg)]">Ubuntu 22.04.5 LTS</div>
+            <div className="mt-1 text-sm font-semibold text-[var(--color-fg)]">Ubuntu VM</div>
             <p className="mt-0.5 text-xs text-[var(--color-fg-mut)]">
-              Kernel 6.8.0-1073-gcp · Docker with runc · one NVIDIA L4
+              Docker with runc · one real NVIDIA GPU
             </p>
           </div>
         </div>
@@ -267,7 +277,7 @@ export function LabArchitecture() {
           <HostCard
             icon={Microchip}
             title="Host GPU"
-            lines={["NVIDIA L4 · driver 615.71.09", "nvidia-smi lists this one device"]}
+            lines={["Real NVIDIA GPU · driver 615.71.09", "nvidia-smi lists this one device"]}
           />
           <HostCard
             icon={Server}
@@ -284,10 +294,6 @@ export function LabArchitecture() {
               <div className="mt-1 text-sm font-semibold text-[var(--color-fg)]">
                 Five kubelets · k3s v1.37.2+k3s1
               </div>
-              <p className="mt-0.5 text-xs leading-relaxed text-[var(--color-fg-mut)]">
-                Traefik is off. The Kubernetes API listens on 127.0.0.1:6550. Both device plugins register{" "}
-                <span className="font-mono text-[11px] text-[var(--color-fg-dim)]">nvidia.com/gpu</span>.
-              </p>
             </div>
           </div>
 
@@ -296,12 +302,20 @@ export function LabArchitecture() {
               <Kicker tone="green">node pool fake-gpu</Kicker>
               <div className="mt-1 text-sm font-semibold text-[var(--color-fg)]">fake-gpu-operator 0.2.0</div>
               <p className="mt-0.5 text-xs leading-relaxed text-[var(--color-fg-mut)]">
-                Namespace lab-simulation. Selects compute=cpu. Device plugin and DCGM exporter are Ready 4.
+                Operator selects nodes with label workshop.runai.dev/compute=cpu.
+              </p>
+              <p className="mt-1.5 text-xs leading-relaxed text-[var(--color-fg-mut)]">
                 Label gpu.deploy.operands=false leaves these nodes to the fake plugin.
               </p>
               <div className="mt-3 grid gap-2 @min-[560px]:grid-cols-2">
                 {cpuNodes.map((node) => (
-                  <NodeCard key={node.name} {...node} gpus="8 × NVIDIA-H100-80GB-HBM3" tone="green" />
+                  <NodeCard
+                    key={node.name}
+                    {...node}
+                    labels={cpuNodeLabels}
+                    gpus="8 × NVIDIA-H100-80GB-HBM3"
+                    tone="green"
+                  />
                 ))}
               </div>
             </section>
@@ -310,16 +324,15 @@ export function LabArchitecture() {
               <Kicker tone="amber">node pool real-gpu</Kicker>
               <div className="mt-1 text-sm font-semibold text-[var(--color-fg)]">NVIDIA GPU Operator v26.7.1</div>
               <p className="mt-0.5 text-xs leading-relaxed text-[var(--color-fg-mut)]">
-                Namespace gpu-operator. DaemonSets are Ready 1 on this node. The controller is scheduled
-                to compute=cpu. The driver container is off, so the node reports host driver 615.71.09.
-                MPS control stays at desired 0: mps.capable is false on this L4.
+                Operands run on nodes with label nvidia.com/gpu.deploy.*=true.
               </p>
               <div className="mt-3">
                 <NodeCard
                   name="lab-gpu-1"
                   role="agent · Ubuntu 22.04"
                   container="k3d-lab-gpu-1-0"
-                  gpus="1 × NVIDIA-L4"
+                  labels={gpuNodeLabels}
+                  gpus="1 × real NVIDIA GPU"
                   tone="amber"
                 />
               </div>
@@ -333,7 +346,7 @@ export function LabArchitecture() {
           <div className="mt-3 rounded-lg border border-dashed border-[var(--color-line-2)] px-3 py-2.5 text-center">
             <p className="text-sm font-semibold text-[var(--color-fg)]">33 × nvidia.com/gpu</p>
             <p className="mt-0.5 text-xs text-[var(--color-fg-mut)]">
-              4 nodes × 8 simulated H100 80GB, plus 1 physical L4. nvidia-smi on the host still lists that single L4.
+              4 nodes × 8 simulated H100 80GB, plus 1 real GPU. nvidia-smi on the host still lists that single GPU.
             </p>
           </div>
 

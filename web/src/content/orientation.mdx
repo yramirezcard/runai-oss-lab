@@ -1,120 +1,274 @@
-By the end of this lesson you should be able to place every layer on this VM: the host processes, the five kubelets, the two operators that both advertise `nvidia.com/gpu`, and the platform services already installed in the cluster.
+One Brev VM runs the whole lab. **k3d** turns Docker containers into a **multi-node Kubernetes cluster**. Each node runs a real kubelet, and all nodes share the host's kernel.
 
-One Brev VM runs the whole lab. **k3d** turns Docker containers into Kubernetes nodes. Each node is a real kubelet, and all five share the host kernel.
+- **Four CPU nodes** in the `fake-gpu` node pool advertise simulated H100 GPUs through **fake-gpu-operator** `0.2.0`.
+The simulated fleet gives the scheduler enough capacity to demonstrate quotas, fair share, and preemption at scale.
 
-- **4 CPU nodes** in pool `fake-gpu` advertise simulated H100s through **fake-gpu-operator** `0.2.0`.
-- **1 GPU node** in pool `real-gpu` runs the physical **NVIDIA L4** through the **NVIDIA GPU Operator** `v26.7.1`.
-- Both register `nvidia.com/gpu`. They select different nodes, so both stay installed. The cluster advertises **33** GPUs.
+- **One GPU node** in the `real-gpu` node pool exposes the host's real NVIDIA GPU through the **NVIDIA GPU Operator** `v26.7.1`.
+The real GPU runs the workloads that need actual hardware, such as CUDA and GPU fractions.
+
+- Both operators register the `nvidia.com/gpu` resource. Because they select different nodes, both can stay installed side by side.
 
 <LabArchitecture />
 
-Read the diagram from the top. The browser reaches the workshop on port 3000 and the Run:ai console on port 443. Port 3000 stays on the host. Port 443 enters the cluster through the k3d load balancer. The sections below read the same objects the diagram names.
-
 ## 1. One VM, five kubelets
+
+Start by confirming which Kubernetes API this terminal talks to.
 
 ```bash shell="Cluster info"
 kubectl cluster-info
 ```
 
+<ExpectedOutput>
+
+```output
+Kubernetes control plane is running at https://127.0.0.1:6550
+CoreDNS is running at https://127.0.0.1:6550/api/v1/namespaces/kube-system/services/kube-dns:dns/proxy
+Metrics-server is running at https://127.0.0.1:6550/api/v1/namespaces/kube-system/services/https:metrics-server:https/proxy
+
+To further debug and diagnose cluster problems, use 'kubectl cluster-info dump'.
+```
+
+</ExpectedOutput>
+
+Next, list the Docker containers that k3d created for the cluster.
+
 ```bash shell="k3d containers"
 k3d node list
 ```
+
+<ExpectedOutput>
+
+```output
+NAME                         ROLE           CLUSTER         STATUS
+k3d-lab-gpu-1-0              agent          runai-oss-lab   running
+k3d-runai-oss-lab-agent-0    agent          runai-oss-lab   running
+k3d-runai-oss-lab-agent-1    agent          runai-oss-lab   running
+k3d-runai-oss-lab-agent-2    agent          runai-oss-lab   running
+k3d-runai-oss-lab-server-0   server         runai-oss-lab   running
+k3d-runai-oss-lab-serverlb   loadbalancer   runai-oss-lab   running
+```
+
+</ExpectedOutput>
+
+Then list the Kubernetes nodes that those containers register.
 
 ```bash shell="Kubernetes nodes"
 kubectl get nodes -o wide
 ```
 
-`k3d node list` prints six containers. `kubectl get nodes` prints the five kubelets. `serverlb` is the load balancer.
+<ExpectedOutput>
 
-- `k3d-runai-oss-lab-server-0` → `lab-control-plane`, the only server. ServiceLB is enabled on this node.
-- `k3d-runai-oss-lab-agent-0` → `lab-worker-1`
-- `k3d-runai-oss-lab-agent-1` → `lab-worker-2`
-- `k3d-runai-oss-lab-agent-2` → `lab-worker-3`
-- `k3d-lab-gpu-1-0` → `lab-gpu-1`, the only container with `/dev/nvidia*`
-- `k3d-runai-oss-lab-serverlb` is that load balancer. It publishes host ports 80 and 443 into the server, and the API at `127.0.0.1:6550`.
+```output
+NAME                STATUS   ROLES                  AGE   VERSION        INTERNAL-IP   EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION   CONTAINER-RUNTIME
+lab-control-plane   Ready    control-plane,master   2h    v1.37.2+k3s1   172.18.0.3    <none>        K3s v1.37.2+k3s1     <host kernel>    containerd://2.1.5-k3s1
+lab-gpu-1           Ready    <none>                 2h    v1.37.2+k3s1   172.18.0.7    <none>        Ubuntu 22.04.5 LTS   <host kernel>    containerd://2.1.5-k3s1
+lab-worker-1        Ready    <none>                 2h    v1.37.2+k3s1   172.18.0.4    <none>        K3s v1.37.2+k3s1     <host kernel>    containerd://2.1.5-k3s1
+lab-worker-2        Ready    <none>                 2h    v1.37.2+k3s1   172.18.0.5    <none>        K3s v1.37.2+k3s1     <host kernel>    containerd://2.1.5-k3s1
+lab-worker-3        Ready    <none>                 2h    v1.37.2+k3s1   172.18.0.6    <none>        K3s v1.37.2+k3s1     <host kernel>    containerd://2.1.5-k3s1
+```
 
-`lab-gpu-1` reports Ubuntu 22.04. The CPU nodes report the k3s image. All five run kernel `6.8.0-1073-gcp`.
+</ExpectedOutput>
 
-The host has one L4. The cluster advertises 33 GPUs.
+`k3d node list` prints six containers, while `kubectl get nodes` prints five kubelets. The extra container, `serverlb`, is the k3d load balancer and does not run a kubelet. The containers map to nodes as follows:
+
+- `k3d-runai-oss-lab-server-0` runs `lab-control-plane`, the only server. ServiceLB is enabled on this node.
+- `k3d-runai-oss-lab-agent-0`, `agent-1`, and `agent-2` run `lab-worker-1`, `lab-worker-2`, and `lab-worker-3`.
+- `k3d-lab-gpu-1-0` runs `lab-gpu-1`, the only container that has the host's `/dev/nvidia*` devices mounted.
+- `k3d-runai-oss-lab-serverlb` publishes host ports 80 and 443 into the server node, and exposes the Kubernetes API at `127.0.0.1:6550`.
+
+The host itself has one real GPU, even though the cluster advertises 33. List the devices that the NVIDIA driver sees on the host.
 
 ```bash shell="Host GPU"
 nvidia-smi -L
 ```
 
-## 2. Fake fleet and the physical GPU
+<ExpectedOutput>
 
-`compute=cpu` is what fake-gpu-operator selects. `gpu.deploy.operands=false` keeps the NVIDIA GPU Operator DaemonSets off those nodes. The status exporter writes the product label `NVIDIA-H100-80GB-HBM3`.
+```output
+GPU 0: NVIDIA <GPU model> (UUID: GPU-3f1c2a9e-7b4d-4e21-9c55-0a8d6f2b1e47)
+```
+
+</ExpectedOutput>
+
+## 2. The fake fleet and the real GPU
+
+fake-gpu-operator selects nodes labeled `workshop.runai.dev/compute=cpu`. The label `nvidia.com/gpu.deploy.operands=false` keeps the NVIDIA GPU Operator DaemonSets off those nodes, and the fake status exporter writes the product label `NVIDIA-H100-80GB-HBM3`. Read those labels on the CPU nodes.
 
 ```bash shell="CPU nodes"
 kubectl get nodes -l workshop.runai.dev/compute=cpu -o 'custom-columns=NODE:.metadata.name,POOL:.metadata.labels.runai/node-pool,OPERANDS:.metadata.labels.nvidia\.com/gpu\.deploy\.operands,PRODUCT:.metadata.labels.nvidia\.com/gpu\.product,COUNT:.metadata.labels.nvidia\.com/gpu\.count,GPUS:.status.allocatable.nvidia\.com/gpu'
 ```
 
-`lab-gpu-1` is the physical GPU. Product `NVIDIA-L4`, pool `real-gpu`, driver `615.71.09`. The operator's driver container is disabled, so that version is the driver already loaded on the VM.
+<ExpectedOutput>
+
+```output
+NODE                POOL       OPERANDS   PRODUCT                 COUNT   GPUS
+lab-control-plane   fake-gpu   false      NVIDIA-H100-80GB-HBM3   8       8
+lab-worker-1        fake-gpu   false      NVIDIA-H100-80GB-HBM3   8       8
+lab-worker-2        fake-gpu   false      NVIDIA-H100-80GB-HBM3   8       8
+lab-worker-3        fake-gpu   false      NVIDIA-H100-80GB-HBM3   8       8
+```
+
+</ExpectedOutput>
+
+The `lab-gpu-1` node carries the real GPU and belongs to the `real-gpu` node pool. The GPU Operator's driver container is disabled, so the driver version that the node reports, `615.71.09`, is the driver already loaded on the VM. Read the labels that the real operator wrote for that GPU.
 
 ```bash shell="Physical GPU"
 kubectl get nodes -l workshop.runai.dev/compute=gpu -o 'custom-columns=NODE:.metadata.name,POOL:.metadata.labels.runai/node-pool,PRODUCT:.metadata.labels.nvidia\.com/gpu\.product,DRIVER:.metadata.labels.nvidia\.com/cuda\.driver-version\.full,CUDA:.metadata.labels.nvidia\.com/cuda\.runtime-version\.full,GPUS:.status.allocatable.nvidia\.com/gpu'
 ```
 
-| Node | Pool | GPUs | Product label |
+<ExpectedOutput>
+
+```output
+NODE        POOL       PRODUCT              DRIVER      CUDA   GPUS
+lab-gpu-1   real-gpu   NVIDIA-<GPU-model>   615.71.09   13.1   1
+```
+
+</ExpectedOutput>
+
+The following table summarizes the GPU inventory of the lab.
+
+| Node | Node pool | GPUs | Product label |
 | --- | --- | --- | --- |
 | `lab-control-plane` | `fake-gpu` | 8 | `NVIDIA-H100-80GB-HBM3` |
 | `lab-worker-1` | `fake-gpu` | 8 | `NVIDIA-H100-80GB-HBM3` |
 | `lab-worker-2` | `fake-gpu` | 8 | `NVIDIA-H100-80GB-HBM3` |
 | `lab-worker-3` | `fake-gpu` | 8 | `NVIDIA-H100-80GB-HBM3` |
-| `lab-gpu-1` | `real-gpu` | 1 | `NVIDIA-L4` |
+| `lab-gpu-1` | `real-gpu` | 1 | The model of the real GPU |
 
-```bash shell="GPUs per node"
-kubectl get nodes -o 'custom-columns=NODE:.metadata.name,COMPUTE:.metadata.labels.workshop\.runai\.dev/compute,GPUS:.status.allocatable.nvidia\.com/gpu'
-```
 
-**33** = 32 simulated H100s + 1 L4. The sum is `0` when no node has advertised `nvidia.com/gpu` yet.
+The cluster total is 32 simulated H100 GPUs plus one real GPU, which makes 33. The sum is `0` if no node has advertised `nvidia.com/gpu` yet.
 
 ```bash shell="Cluster GPU count"
 kubectl get nodes -o json | jq '[.items[].status.allocatable["nvidia.com/gpu"] // "0" | tonumber] | add'
 ```
 
-## 3. Both operators, side by side
+<ExpectedOutput>
 
-fake-gpu-operator pods stay on the CPU nodes. GPU Operator operands stay on `lab-gpu-1`. The operator controller itself runs on a CPU node, because its node selector is `compute=cpu`.
-
-```bash shell="Fake GPU pods"
-kubectl get pods -n lab-simulation -o custom-columns='NAME:.metadata.name,NODE:.spec.nodeName,STATUS:.status.phase'
+```output
+33
 ```
 
-```bash shell="GPU Operator pods"
+</ExpectedOutput>
+
+## 3. Both operators, side by side
+
+fake-gpu-operator Pods stay on the CPU nodes, and GPU Operator operands stay on `lab-gpu-1`.  List the fake-gpu-operator Pods and the nodes they run on.
+
+```bash shell="Fake GPU Pods"
+kubectl get pods -n fake-gpu-operator -o custom-columns='NAME:.metadata.name,NODE:.spec.nodeName,STATUS:.status.phase'
+```
+
+<ExpectedOutput>
+
+```output
+NAME                              NODE                STATUS
+device-plugin-4kq9z               lab-worker-2        Running
+device-plugin-8wz2m               lab-control-plane   Running
+device-plugin-jx7tc               lab-worker-1        Running
+device-plugin-t5n6p               lab-worker-3        Running
+nvidia-dcgm-exporter-2lxkd        lab-worker-1        Running
+nvidia-dcgm-exporter-7c9fh        lab-worker-3        Running
+nvidia-dcgm-exporter-bq4vw        lab-control-plane   Running
+nvidia-dcgm-exporter-rz8m5        lab-worker-2        Running
+status-updater-6d8c9b7f4-pl2xs    lab-worker-1        Running
+topology-server-7b5f6d9c8-9hvzk   lab-worker-3        Running
+```
+
+</ExpectedOutput>
+
+Now list the GPU Operator Pods. Apart from the controller and the Node Feature Discovery master, they all run on `lab-gpu-1`.
+
+```bash shell="GPU Operator Pods"
 kubectl get pods -n gpu-operator -o custom-columns='NAME:.metadata.name,NODE:.spec.nodeName,STATUS:.status.phase'
 ```
 
+<ExpectedOutput>
+
+```output
+NAME                                                          NODE                STATUS
+gpu-feature-discovery-x7k2p                                   lab-gpu-1           Running
+gpu-operator-6b8d4c7f9d-qm4zt                                 lab-worker-2        Running
+gpu-operator-node-feature-discovery-gc-5f7c8d9b6-h2v8n        lab-worker-1        Running
+gpu-operator-node-feature-discovery-master-7d9c6f5b8-l4rwx    lab-worker-3        Running
+gpu-operator-node-feature-discovery-worker-c9m2t              lab-gpu-1           Running
+nvidia-container-toolkit-daemonset-8p6sd                      lab-gpu-1           Running
+nvidia-cuda-validator-k2hq7                                   lab-gpu-1           Succeeded
+nvidia-dcgm-exporter-vn5jw                                    lab-gpu-1           Running
+nvidia-device-plugin-daemonset-zt9fq                          lab-gpu-1           Running
+nvidia-operator-validator-r6w4b                               lab-gpu-1           Running
+```
+
+</ExpectedOutput>
+
+Finally, compare how the DaemonSets of each operator select their nodes.
+
 ```bash shell="Plugin placement"
-kubectl get ds -n lab-simulation -o custom-columns='NAME:.metadata.name,READY:.status.numberReady,SELECT:.spec.template.spec.nodeSelector'
+kubectl get ds -n fake-gpu-operator -o custom-columns='NAME:.metadata.name,READY:.status.numberReady,SELECT:.spec.template.spec.nodeSelector'
 echo ---
 kubectl get ds -n gpu-operator -o custom-columns='NAME:.metadata.name,READY:.status.numberReady,SELECT:.spec.template.spec.nodeSelector'
 ```
 
-```bash shell="Node pools"
-kubectl get nodepools -o custom-columns='NAME:.metadata.name,KEY:.spec.labelKey,VALUE:.spec.labelValue,PHASE:.status.phase'
+<ExpectedOutput>
+
+```output
+NAME                   READY   SELECT
+device-plugin          4       map[workshop.runai.dev/compute:cpu]
+nvidia-dcgm-exporter   4       map[workshop.runai.dev/compute:cpu]
+---
+NAME                                         READY   SELECT
+gpu-feature-discovery                        1       map[nvidia.com/gpu.deploy.gpu-feature-discovery:true]
+gpu-operator-node-feature-discovery-worker   1       <none>
+nvidia-container-toolkit-daemonset           1       map[nvidia.com/gpu.deploy.container-toolkit:true]
+nvidia-dcgm-exporter                         1       map[nvidia.com/gpu.deploy.dcgm-exporter:true]
+nvidia-device-plugin-daemonset               1       map[nvidia.com/gpu.deploy.device-plugin:true]
+nvidia-device-plugin-mps-control-daemon      0       map[nvidia.com/gpu.deploy.device-plugin:true nvidia.com/mps.capable:true]
+nvidia-operator-validator                    1       map[nvidia.com/gpu.deploy.operator-validator:true]
 ```
 
-- Fake DaemonSets are **Ready 4** on `compute=cpu`.
-- GPU Operator DaemonSets that select a `deploy.*` label are **Ready 1** on `lab-gpu-1`.
-- NFD worker has an empty nodeSelector. Its affinity is `compute=gpu`, so the pod is still on `lab-gpu-1`.
-- The MPS control DaemonSet stays at 0. This L4 is not `mps.capable`.
-- A GPU pod on a CPU node starts and can log. It does not run CUDA.
-- CUDA, runtime class `nvidia`, and GPU fractions run on `lab-gpu-1`. The cluster chart's `fractiond` and `mpsd` DaemonSets are on that node.
+</ExpectedOutput>
+
+<Callout type="observe">
+
+- The fake-gpu-operator DaemonSets are **Ready 4**, one Pod on each node labeled `compute=cpu`.
+- The GPU Operator DaemonSets that select a `nvidia.com/gpu.deploy.*` label are **Ready 1**, on `lab-gpu-1` only.
+- The Node Feature Discovery worker has an empty node selector. Its node affinity requires `compute=gpu`, so its Pod still lands on `lab-gpu-1`.
+- The MPS control DaemonSet stays at 0 when the real GPU does not report `nvidia.com/mps.capable=true`.
+- A simulated GPU Pod scheduled to a CPU node starts and writes logs, but it cannot run CUDA.
+- CUDA, the `nvidia` runtime class, and GPU fractions run on `lab-gpu-1`. The Run:ai cluster chart also places its `fractiond` and `mpsd` DaemonSets on that node.
+
+</Callout>
 
 ## 4. What else is already installed
 
-The platform band of the diagram is already on the cluster. The next lesson opens the Run:ai installer that put it there. The workshop site on port **3000** remains a host process.
+The platform band of the diagram is already installed on the cluster, and the next lesson opens the Run:ai installer that put it there. The workshop site on port **3000** remains a process on the host. 
+
+List the Helm releases in every namespace.
 
 ```bash shell="Helm releases"
 helm list -A
 ```
 
-- **Run:ai** `3.0.26` — control plane in `runai-backend`, cluster services in `runai`. `runai-gateway` listens on port 443 with Gateway class `kgateway`.
-- **kgateway** `v2.4.7` in `kgateway-system`, with **Gateway API** `v1.6.3`.
-- **Knative** `1.23.0` — the operator in `knative-operator`, serving in `knative-serving`.
-- **kube-prometheus-stack** — namespace `monitoring`.
+<ExpectedOutput>
 
-JobSet `v0.13.0` runs in `jobset-system` from its upstream manifest.
+```output
+NAME                    NAMESPACE           REVISION   UPDATED                                   STATUS     CHART                              APP VERSION
+gpu-operator            gpu-operator        1          2026-12-09 08:41:12.31 +0000 UTC          deployed   gpu-operator-v26.7.1               v26.7.1
+kgateway                kgateway-system     1          2026-12-09 08:22:47.10 +0000 UTC          deployed   kgateway-v2.4.7                    v2.4.7
+kgateway-crds           kgateway-system     1          2026-12-09 08:22:31.84 +0000 UTC          deployed   kgateway-crds-v2.4.7               v2.4.7
+knative-operator        knative-operator    1          2026-12-09 08:58:03.55 +0000 UTC          deployed   knative-operator-v1.23.0           1.23.0
+lab-fake-gpu            fake-gpu-operator   1          2026-12-09 08:31:20.02 +0000 UTC          deployed   fake-gpu-operator-0.2.0            0.2.0
+prometheus              monitoring          1          2026-12-09 08:55:41.67 +0000 UTC          deployed   kube-prometheus-stack-79.1.0       v0.86.1
+runai-backend           runai-backend       1          2026-12-09 09:02:18.93 +0000 UTC          deployed   control-plane-3.0.26               3.0.26
+runai-cluster           runai               1          2026-12-09 09:14:55.40 +0000 UTC          deployed   runai-cluster-3.0.26               3.0.26
+```
 
-Setup has also created five projects. `llm`, `image-generation`, `text-to-voice`, and `voice-to-text` default to pool `fake-gpu`. `interns` defaults to pool `real-gpu`.
+</ExpectedOutput>
+
+The releases correspond to the platform layers in the diagram:
+
+- **Run:ai** `3.0.26` installs the control plane in `runai-backend` and the cluster services in `runai`. The `runai-gateway` Gateway listens on port 443 and uses the Gateway class `kgateway`.
+- **kgateway** `v2.4.7` runs in `kgateway-system`, together with **Gateway API** `v1.6.3`.
+- **Knative** `1.23.0` runs its operator in `knative-operator` and its serving components in `knative-serving`.
+- **kube-prometheus-stack** runs in the `monitoring` namespace.
+
+Setup has also created five project and sample workloads. The `llm`, `image-generation`, `text-to-voice`, and `voice-to-text` projects default to the `fake-gpu` node pool, and the `interns` project defaults to the `real-gpu` node pool.

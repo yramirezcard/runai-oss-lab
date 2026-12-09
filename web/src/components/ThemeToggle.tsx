@@ -3,9 +3,9 @@ import { useEffect, useState } from "react";
 import { Sun, Moon } from "lucide-react";
 
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<"dark" | "light">("dark");
+  const [theme, setTheme] = useState<"dark" | "light">("light");
   useEffect(() => {
-    const t = (localStorage.getItem("runai-lab-theme") as "dark" | "light") || "dark";
+    const t = (localStorage.getItem("runai-lab-theme") as "dark" | "light") || "light";
     setTheme(t);
     document.documentElement.dataset.theme = t;
   }, []);

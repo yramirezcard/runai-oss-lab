@@ -53,6 +53,7 @@ externalConnection:
 prerequisites:
   gpuOperator:
     # GPU Operator is installed as part of the brev-setup, therefore Run:ai installer must not deploy another cluster-wide operator.
+    # This mostly a sample reference configuration for the GPU Operator.
     mode: skip
     version: "v26.7.1"
     customHelmValues:
