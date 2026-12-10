@@ -417,6 +417,21 @@ def label_node(node, os_release):
     ])
 
 
+def wait_api():
+    last = ""
+    for _ in range(90):
+        result = subprocess.run(
+            ["kubectl", "get", "--raw", "/readyz"],
+            text=True, capture_output=True,
+        )
+        if result.returncode == 0:
+            return
+        last = (result.stderr or result.stdout or "unreachable").strip().splitlines()
+        last = last[-1] if last else "unreachable"
+        time.sleep(2)
+    raise SystemExit(f"Kubernetes API is not reachable: {last}")
+
+
 def wait_ready(node):
     for _ in range(90):
         result = subprocess.run(
@@ -439,6 +454,7 @@ def main():
     parser.add_argument("--state-dir", default="/var/lib/runai-oss-lab")
     args = parser.parse_args()
     os.environ["KUBECONFIG"] = args.kubeconfig
+    wait_api()
     os_release = str(Path(args.os_release).resolve())
     if not os.path.isfile(os_release):
         raise SystemExit(f"os-release file not found: {os_release}")

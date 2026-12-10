@@ -58,9 +58,10 @@ if [[ ! -e $device ]]; then
     exit 1
 fi
 
+module_loaded=true
 if [[ ! -r $version_file ]]; then
-    printf 'ERROR: The NVIDIA kernel module version is unreadable. This lab needs a loaded NVIDIA kernel module.\n' >&2
-    exit 1
+    # A failed replace unloads nvidia.ko and leaves the device nodes behind.
+    module_loaded=false
 fi
 
 read_kernel_version() {
@@ -82,22 +83,52 @@ userspace_version() {
     printf '%s\n' "$reported"
 }
 
+on_disk_version() {
+    command -v modinfo >/dev/null 2>&1 || return 1
+    local reported
+    reported="$(modinfo -F version nvidia 2>/dev/null \
+        | awk 'NR==1 { gsub(/[[:space:]]/, ""); print }')"
+    [[ -n $reported ]] || return 1
+    printf '%s\n' "$reported"
+}
+
+version_major() {
+    local major="${1%%.*}"
+    [[ $major =~ ^[0-9]+$ ]] || return 1
+    printf '%s\n' "$major"
+}
+
+older_than_r615() {
+    local major=""
+    major="$(version_major "$1")" || return 1
+    (( 10#$major < R615_MAJOR ))
+}
+
 decide_plan() {
-    kernel_version="$(read_kernel_version)" || {
-        printf 'ERROR: Could not parse the NVIDIA kernel module version from %s\n' "$version_file" >&2
-        exit 1
-    }
-    kernel_major="${kernel_version%%.*}"
-    if [[ ! $kernel_major =~ ^[0-9]+$ ]]; then
-        printf 'ERROR: Could not parse the NVIDIA kernel module major version from %s\n' "$kernel_version" >&2
-        exit 1
-    fi
-    if (( 10#$kernel_major < R615_MAJOR )); then
+    local disk="" userspace=""
+    if [[ $module_loaded != true ]]; then
+        kernel_version="0.0.0"
+        kernel_major=0
         plan=kernel
         install_version="$version"
         return
     fi
-    local userspace=""
+    kernel_version="$(read_kernel_version)" || {
+        printf 'ERROR: Could not parse the NVIDIA kernel module version from %s\n' "$version_file" >&2
+        exit 1
+    }
+    kernel_major="$(version_major "$kernel_version")" || {
+        printf 'ERROR: Could not parse the NVIDIA kernel module major version from %s\n' "$kernel_version" >&2
+        exit 1
+    }
+    disk="$(on_disk_version || true)"
+    # GCP images keep linux-modules-nvidia-595-* on disk. A failed .run load can
+    # leave 615 in RAM while modprobe still finds 595, so check both.
+    if older_than_r615 "$kernel_version" || older_than_r615 "$disk"; then
+        plan=kernel
+        install_version="$version"
+        return
+    fi
     userspace="$(userspace_version || true)"
     if [[ -n $userspace && $userspace == "$kernel_version" ]]; then
         plan=unchanged
@@ -239,16 +270,86 @@ blacklist_nouveau() {
     fi
 }
 
+mask_nvidia_cdi_refresh() {
+    # The image ships a regular file at /etc/systemd/system/nvidia-cdi-refresh.service
+    # whose ExecStartPost restarts Docker. systemctl mask cannot replace that
+    # file with a symlink until it is moved aside. After a driver replace the
+    # path unit fires on depmod; the Docker restart kills k3d (k3s exits with
+    # "failed to find interface with specified node ip") and kubectl returns EOF.
+    local unit=/etc/systemd/system/nvidia-cdi-refresh.service
+    local saved="${state_dir:-/var/lib/runai-oss-lab}/nvidia-cdi-refresh.service.disabled"
+    if [[ -f $unit && ! -L $unit ]]; then
+        mkdir -p "$(dirname "$saved")"
+        if [[ ! -e $saved ]]; then
+            mv "$unit" "$saved"
+        else
+            rm -f "$unit"
+        fi
+        systemctl daemon-reload >/dev/null 2>&1 || true
+    fi
+    systemctl mask --now nvidia-cdi-refresh.path nvidia-cdi-refresh.service \
+        >/dev/null 2>&1 || true
+}
+
+mask_nvidia_services() {
+    local unit
+    # persistenced holds /dev/nvidia*. cdi-refresh.path also starts nvidia-smi,
+    # which blocks module unload during the .run load.
+    mask_nvidia_cdi_refresh
+    for unit in nvidia-persistenced.service nvidia-fabricmanager.service \
+        nvidia-dcgm.service gpu-manager.service; do
+        systemctl mask --now "$unit" >/dev/null 2>&1 || true
+    done
+}
+
 stop_nvidia_users() {
     local unit
-    for unit in nvidia-persistenced nvidia-fabricmanager nvidia-dcgm nvidia-dcgm-exporter; do
+    mask_nvidia_services
+    for unit in nvidia-persistenced nvidia-fabricmanager nvidia-dcgm \
+        nvidia-dcgm-exporter gpu-manager nvidia-gridd nvidia-imex; do
         if systemctl is-active --quiet "$unit" 2>/dev/null; then
             systemctl stop "$unit" || true
         fi
     done
-    if command -v nvidia-persistenced >/dev/null 2>&1; then
-        pkill -TERM nvidia-persistenced >/dev/null 2>&1 || true
+    pkill -TERM -x nvidia-smi >/dev/null 2>&1 || true
+    pkill -TERM -x nvidia-persistenced >/dev/null 2>&1 || true
+    sleep 1
+    pkill -KILL -x nvidia-smi >/dev/null 2>&1 || true
+    pkill -KILL -x nvidia-persistenced >/dev/null 2>&1 || true
+    if command -v fuser >/dev/null 2>&1; then
+        fuser -k /dev/nvidia0 /dev/nvidiactl /dev/nvidia-modeset \
+            /dev/nvidia-uvm /dev/nvidia-uvm-tools >/dev/null 2>&1 || true
     fi
+}
+
+unmask_nvidia_services() {
+    local unit
+    # Leave the CDI refresh units masked. Unmasking them after a kernel
+    # replace restarts Docker and takes down the k3d API.
+    for unit in nvidia-persistenced.service nvidia-fabricmanager.service \
+        nvidia-dcgm.service gpu-manager.service; do
+        systemctl unmask "$unit" >/dev/null 2>&1 || true
+    done
+}
+
+# linux-modules-nvidia-595-server-open-* stays on GCP images. depmod indexes
+# every .ko under /lib/modules, so renaming in-tree is not enough: the .run
+# insmods 615 nvidia.ko, then modprobe nvidia-modeset still loads 595.
+hide_distro_nvidia_modules() {
+    local kver dest_root dir dest
+    kver="$(uname -r)"
+    dest_root="${state_dir:-/var/lib/runai-oss-lab}/hidden-nvidia-modules/${kver}"
+    mkdir -p "$dest_root"
+    while IFS= read -r -d '' dir; do
+        dest="$dest_root/$(basename "$dir" .runai-hidden)"
+        if [[ -e $dest ]]; then
+            rm -rf "$dir"
+        else
+            mv "$dir" "$dest"
+        fi
+    done < <(find "/lib/modules/${kver}/kernel" -maxdepth 1 -type d \
+        \( -name 'nvidia-*' -o -name 'nvidia-*.runai-hidden' \) -print0 2>/dev/null)
+    depmod -a
 }
 
 report_nvidia_holders() {
@@ -262,17 +363,26 @@ report_nvidia_holders() {
 }
 
 unload_nvidia_modules() {
-    local mod
-    for mod in nvidia_fs nvidia_peermem nvidia_uvm nvidia_drm nvidia_modeset nvidia; do
-        if [[ -d /sys/module/$mod ]]; then
-            rmmod "$mod" || {
-                printf 'ERROR: NVIDIA kernel modules are in use and could not be unloaded.\n' >&2
-                printf 'Stop processes using the GPU, or reboot the VM, then re-run setup.\n' >&2
-                report_nvidia_holders >&2
-                exit 1
-            }
+    local pass mod remaining
+    for pass in 1 2 3; do
+        remaining=false
+        for mod in nvidia_fs nvidia_peermem nvidia_vgpu_vfio nvidia_uvm \
+            nvidia_drm nvidia_modeset nvidia_nvlink nvidia; do
+            if [[ -d /sys/module/$mod ]]; then
+                if ! rmmod "$mod" 2>/dev/null; then
+                    remaining=true
+                fi
+            fi
+        done
+        if [[ $remaining == false ]]; then
+            return 0
         fi
+        sleep 1
     done
+    printf 'ERROR: NVIDIA kernel modules are in use and could not be unloaded.\n' >&2
+    printf 'Stop processes using the GPU, or reboot the VM, then re-run setup.\n' >&2
+    report_nvidia_holders >&2
+    exit 1
 }
 
 extract_runfile() {
@@ -299,7 +409,9 @@ run_installer() {
     )
     rm -f /var/log/nvidia-installer.log
     if [[ $plan == kernel ]]; then
-        flags+=(--kernel-module-type=open --no-dkms --no-cc-version-check)
+        # GCP kernels omit DRM HDCP symbols nvidia-drm needs. Compute and
+        # GPU fractioning use nvidia.ko / nvidia-modeset / nvidia-uvm only.
+        flags+=(--kernel-module-type=open --no-dkms --no-cc-version-check --no-drm)
         if ! IGNORE_CC_MISMATCH=1 CC="$kernel_cc" HOSTCC="$kernel_cc" \
             "$runfile_path" "${flags[@]}"; then
             report_installer_log
@@ -333,6 +445,7 @@ fi
 
 if [[ $plan == unchanged ]]; then
     ensure_nvidia_modeset
+    mask_nvidia_cdi_refresh
     echo "status=unchanged"
     exit 0
 fi
@@ -352,6 +465,7 @@ if [[ $plan == kernel ]]; then
     ensure_kernel_build_deps
     blacklist_nouveau
     stop_nvidia_users
+    hide_distro_nvidia_modules
     unload_nvidia_modules
 else
     ensure_nvidia_modeset
@@ -369,6 +483,7 @@ record_state nvidia-userspace
 if [[ $plan == kernel ]]; then
     record_state nvidia-kernel
 fi
+unmask_nvidia_services
 nvidia-smi --query-gpu=driver_version,name --format=csv,noheader
 print_plan
 echo "status=changed"

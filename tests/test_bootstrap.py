@@ -84,14 +84,33 @@ class BootstrapTests(unittest.TestCase):
         gpu = (ROOT / 'ansible/roles/07-gpu-operator/tasks/main.yml').read_text()
         self.assertIn('nvidia_driver_version', gpu)
         self.assertIn('Install the NVIDIA driver on the host', gpu)
+        self.assertIn('nvidia_runtime_drop_in', gpu)
+        self.assertGreater(gpu.index('until: nvidia_drop_in.rc == 0'), gpu.index('Install the GPU Operator'))
+        defaults = (ROOT / 'ansible/roles/07-gpu-operator/defaults/main.yml').read_text()
+        self.assertIn('nvidia_runtime_name: nvidia-container-runtime', defaults)
         self.assertNotIn('reload-gpu-runtime.py', gpu)
         self.assertNotIn('check-gpu-node.py', gpu)
         installer = (ROOT / 'ansible/roles/07-gpu-operator/files/install-gpu-userspace.sh').read_text()
         self.assertIn('--kernel-module-type=open', installer)
+        self.assertIn('--no-drm', installer)
         self.assertIn('linux-headers-', installer)
         self.assertIn('CONFIG_CC_VERSION_TEXT', installer)
         self.assertIn('cc-bin', installer)
         self.assertNotIn('--compiler', installer)
+        self.assertIn('hidden-nvidia-modules', installer)
+        self.assertIn('fuser -k', installer)
+        self.assertIn('nvidia_nvlink', installer)
+        self.assertIn('nvidia-cdi-refresh.path', installer)
+        unmask = installer.split('unmask_nvidia_services()')[1].split('}', 1)[0]
+        self.assertNotIn('nvidia-cdi-refresh', unmask)
+        self.assertTrue((ROOT / 'ansible/roles/00-host/files/mask-nvidia-cdi-refresh.py').is_file())
+        self.assertTrue((ROOT / 'ansible/roles/00-host/files/raise-inotify-limits.py').is_file())
+        host = (ROOT / 'ansible/roles/00-host/tasks/main.yml').read_text()
+        self.assertIn('mask-nvidia-cdi-refresh.py', host)
+        self.assertIn('raise-inotify-limits.py', host)
+        self.assertLess(host.index('Raise inotify limits for nested k3d'), host.index('Check the Docker daemon'))
+        gpu_node = (ROOT / 'ansible/roles/07-gpu-operator/files/ensure-gpu-node.py').read_text()
+        self.assertIn('/readyz', gpu_node)
         self.assertIn('--no-kernel-module', installer)
         self.assertIn('nvidia-kernel', installer)
         values = (ROOT / 'ansible/roles/07-gpu-operator/files/values.yaml').read_text()
@@ -109,6 +128,73 @@ class BootstrapTests(unittest.TestCase):
         self.assertNotIn('strip-fake-gpu-label.py', runai)
         self.assertIn('mark-fake-gpu-nodes.py', runai)
 
+    def run_inotify_helper(self, *, instances, watches, work=None):
+        work = work or (self.base / 'inotify')
+        work.mkdir(exist_ok=True)
+        backup = work / 'state'
+        backup.mkdir(exist_ok=True)
+        inotify_dir = work / 'proc'
+        inotify_dir.mkdir(exist_ok=True)
+        (inotify_dir / 'max_user_instances').write_text(f'{instances}\n')
+        (inotify_dir / 'max_user_watches').write_text(f'{watches}\n')
+        drop_in = work / 'sysctl.d' / '99-runai-oss-lab-inotify.conf'
+        sysctl = work / 'sysctl'
+        if not sysctl.exists():
+            sysctl.write_text(
+                '#!/bin/sh\n'
+                'key="${2%%=*}"\n'
+                'value="${2#*=}"\n'
+                f'printf "%s\\n" "$value" > "{inotify_dir}/${{key##*.}}"\n'
+            )
+            sysctl.chmod(0o755)
+        result = subprocess.run(
+            ['python3', str(ROOT / 'ansible/roles/00-host/files/raise-inotify-limits.py'),
+             '--backup-dir', str(backup), '--drop-in', str(drop_in),
+             '--inotify-dir', str(inotify_dir), '--sysctl-bin', str(sysctl)],
+            capture_output=True, text=True)
+        return result, drop_in, backup, inotify_dir
+
+    def test_inotify_helper_raises_instances_without_lowering_watches(self):
+        result, drop_in, backup, inotify_dir = self.run_inotify_helper(
+            instances=128, watches=1004867)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), 'raised')
+        drop_text = drop_in.read_text()
+        self.assertIn('fs.inotify.max_user_instances = 8192', drop_text)
+        self.assertNotIn('max_user_watches', drop_text)
+        orig = (backup / 'inotify-sysctl.orig').read_text()
+        self.assertIn('fs.inotify.max_user_instances = 128', orig)
+        self.assertNotIn('max_user_watches', orig)
+        self.assertEqual((inotify_dir / 'max_user_instances').read_text().strip(), '8192')
+        self.assertEqual((inotify_dir / 'max_user_watches').read_text().strip(), '1004867')
+        again, *_ = self.run_inotify_helper(instances=8192, watches=1004867, work=inotify_dir.parent)
+        self.assertEqual(again.returncode, 0, again.stderr)
+        self.assertEqual(again.stdout.strip(), 'already-raised')
+        self.assertEqual((inotify_dir / 'max_user_watches').read_text().strip(), '1004867')
+
+    def test_inotify_helper_leaves_sufficient_limits_alone(self):
+        result, drop_in, backup, _inotify_dir = self.run_inotify_helper(
+            instances=8192, watches=524288)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), 'already-raised')
+        self.assertFalse(drop_in.exists())
+        self.assertFalse((backup / 'inotify-sysctl.orig').exists())
+        self.assertFalse((backup / 'inotify-sysctl').exists())
+
+    def test_inotify_helper_raises_watches_only_when_below_the_floor(self):
+        result, drop_in, backup, inotify_dir = self.run_inotify_helper(
+            instances=128, watches=8192)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), 'raised')
+        drop_text = drop_in.read_text()
+        self.assertIn('fs.inotify.max_user_instances = 8192', drop_text)
+        self.assertIn('fs.inotify.max_user_watches = 524288', drop_text)
+        orig = (backup / 'inotify-sysctl.orig').read_text()
+        self.assertIn('fs.inotify.max_user_instances = 128', orig)
+        self.assertIn('fs.inotify.max_user_watches = 8192', orig)
+        self.assertEqual((inotify_dir / 'max_user_instances').read_text().strip(), '8192')
+        self.assertEqual((inotify_dir / 'max_user_watches').read_text().strip(), '524288')
+
     def test_gpu_userspace_requires_the_driver_version(self):
         script = ROOT / 'ansible/roles/07-gpu-operator/files/install-gpu-userspace.sh'
         missing = subprocess.run(['bash', str(script)], capture_output=True, text=True)
@@ -117,7 +203,8 @@ class BootstrapTests(unittest.TestCase):
         incomplete = subprocess.run(['bash', str(script), '--version'], capture_output=True, text=True)
         self.assertEqual(incomplete.returncode, 2)
 
-    def gpu_install_dry_run(self, *, kernel_line, smi=None, version='615.71.09', device=True):
+    def gpu_install_dry_run(self, *, kernel_line, smi=None, version='615.71.09',
+                            device=True, disk=None, module=True):
         work = self.base / 'gpu-install'
         work.mkdir(exist_ok=True)
         bindir = work / 'bin'
@@ -128,13 +215,29 @@ class BootstrapTests(unittest.TestCase):
         elif device_path.exists():
             device_path.unlink()
         version_path = work / 'nvidia-version'
-        version_path.write_text(kernel_line + '\n')
+        if module:
+            version_path.write_text(kernel_line + '\n')
+        elif version_path.exists():
+            version_path.unlink()
         smi_path = bindir / 'nvidia-smi'
         if smi is None:
             smi_path.write_text('#!/bin/sh\nexit 1\n')
         else:
             smi_path.write_text(f'#!/bin/sh\nprintf "%s\\n" "{smi}"\n')
         smi_path.chmod(0o755)
+        if disk is None:
+            disk = kernel_line
+            for token in kernel_line.split():
+                if token[0].isdigit() and '.' in token:
+                    disk = token
+                    break
+        modinfo = bindir / 'modinfo'
+        modinfo.write_text(
+            '#!/bin/sh\n'
+            f'if [ "$1" = -F ] && [ "$2" = version ]; then printf "%s\\n" "{disk}"; exit 0; fi\n'
+            'exit 1\n'
+        )
+        modinfo.chmod(0o755)
         docker = bindir / 'docker'
         docker.write_text('#!/bin/sh\necho docker-should-not-run >&2\nexit 99\n')
         docker.chmod(0o755)
@@ -158,6 +261,16 @@ class BootstrapTests(unittest.TestCase):
                 fields[key] = value
         return fields
 
+    def test_gpu_install_replaces_kernel_when_the_module_is_unloaded(self):
+        result = self.gpu_install_dry_run(
+            kernel_line='NVRM version: NVIDIA UNIX Open Kernel Module  615.71.09',
+            module=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        fields = self.gpu_install_fields(result)
+        self.assertEqual(fields['plan'], 'kernel')
+        self.assertEqual(fields['install_version'], '615.71.09')
+
     def test_gpu_install_replaces_a_kernel_older_than_r615(self):
         result = self.gpu_install_dry_run(
             kernel_line='NVRM version: NVIDIA UNIX x86_64 Kernel Module  550.127.05',
@@ -178,6 +291,17 @@ class BootstrapTests(unittest.TestCase):
         fields = self.gpu_install_fields(result)
         self.assertEqual(fields['plan'], 'kernel')
         self.assertEqual(fields['kernel_major'], '610')
+
+    def test_gpu_install_replaces_on_disk_modules_older_than_r615(self):
+        result = self.gpu_install_dry_run(
+            kernel_line='NVRM version: NVIDIA UNIX Open Kernel Module  615.71.09',
+            smi='615.71.09',
+            disk='595.112.07',
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        fields = self.gpu_install_fields(result)
+        self.assertEqual(fields['plan'], 'kernel')
+        self.assertEqual(fields['install_version'], '615.71.09')
 
     def test_gpu_install_keeps_matching_r615(self):
         result = self.gpu_install_dry_run(

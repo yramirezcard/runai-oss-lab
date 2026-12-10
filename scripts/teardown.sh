@@ -30,9 +30,10 @@ Default: reset this VM so scripts/brev-setup.sh can provision it again.
                     Helm, yq, NVIDIA userspace that setup added, and the apt
                     packages that setup installed (including Docker and Node.js
                     when setup installed them), the NodeSource repository, the
-                    Docker runtime change, the website build, caches, and setup
-                    logs. If setup replaced the kernel module with r615, that
-                    driver stays; --all does not restore the original cloud driver.
+                    Docker runtime change, the inotify sysctl drop-in, the
+                    website build, caches, and setup logs. If setup replaced
+                    the kernel module with r615, that driver stays; --all does
+                    not restore the original cloud driver.
 --yes               Run without the confirmation prompt
 -h, --help          Show this help
 EOF
@@ -241,6 +242,26 @@ restore_docker_runtime() {
     printf 'Restored the original Docker daemon configuration.\n'
 }
 
+restore_nvidia_cdi_refresh() {
+    local saved="$state_dir/nvidia-cdi-refresh.service.disabled"
+    sudo test -f "$saved" || return 0
+    sudo systemctl unmask nvidia-cdi-refresh.path nvidia-cdi-refresh.service >/dev/null 2>&1 || true
+    sudo install -m 644 "$saved" /etc/systemd/system/nvidia-cdi-refresh.service
+    sudo systemctl daemon-reload
+    printf 'Restored NVIDIA CDI refresh units.\n'
+}
+
+restore_inotify_limits() {
+    local drop_in=/etc/sysctl.d/99-runai-oss-lab-inotify.conf
+    local orig="$state_dir/inotify-sysctl.orig"
+    sudo test -f "$drop_in" || sudo test -f "$state_dir/inotify-sysctl" || sudo test -f "$orig" || return 0
+    sudo_remove_path "$drop_in"
+    if sudo test -f "$orig"; then
+        sudo sysctl -p "$orig" >/dev/null
+        printf 'Restored the original inotify limits.\n'
+    fi
+}
+
 remove_tools() {
     local tool
     if command -v helm >/dev/null 2>&1; then
@@ -312,6 +333,8 @@ remove_build_and_caches() {
     if [[ $remove_all == true ]]; then
         remove_container_images
         restore_docker_runtime
+        restore_nvidia_cdi_refresh
+        restore_inotify_limits
         remove_tools
         uninstall_nvidia_userspace
         purge_apt_packages

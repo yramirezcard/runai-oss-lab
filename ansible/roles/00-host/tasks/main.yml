@@ -6,6 +6,20 @@
     state: directory
     mode: "0755"
 
+# Nested k3d nodes share the host inotify quota. The Linux default of 128
+# instances is exhausted by five k3s processes, and nvidia-device-plugin
+# then fails inotify_init() with "too many open files".
+- name: Raise inotify limits for nested k3d
+  become: true
+  ansible.builtin.command:
+    argv:
+      - python3
+      - "{{ role_path }}/files/raise-inotify-limits.py"
+      - --backup-dir
+      - "{{ lab_state_dir }}"
+  register: inotify_limits
+  changed_when: inotify_limits.stdout == "raised"
+
 - name: Check the Docker daemon
   become: true
   ansible.builtin.command: docker info
@@ -81,6 +95,19 @@
   ansible.builtin.systemd:
     name: docker
     state: restarted
+
+# nvidia-cdi-refresh.path watches modules.dep. The image override's
+# ExecStartPost restarts Docker, which kills k3d.
+- name: Mask NVIDIA CDI refresh so it cannot restart Docker
+  become: true
+  ansible.builtin.command:
+    argv:
+      - python3
+      - "{{ role_path }}/files/mask-nvidia-cdi-refresh.py"
+      - --backup-dir
+      - "{{ lab_state_dir }}"
+  register: nvidia_cdi_mask
+  changed_when: nvidia_cdi_mask.stdout in ['masked-after-move', 'moved-override']
 
 - name: Inspect Node.js major version
   ansible.builtin.command:

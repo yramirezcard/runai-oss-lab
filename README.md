@@ -70,7 +70,7 @@ Each setting comes from one place. When a setting appears in more than one sourc
 
 | Role | Tag | What it does |
 | --- | --- | --- |
-| `00-host` | `host` | Host packages, Docker with runc as the default runtime, Node.js from NodeSource |
+| `00-host` | `host` | Host packages, inotify limits for nested k3d, Docker with runc as the default runtime, Node.js from NodeSource |
 | `01-tooling` | `tooling` | Pinned, checksum-verified kubectl, k3d, Helm, and yq |
 | `02-workspace` | `workspace` | Learner workspace `~/runai-oss-labs` with the JobSet registration script and its workload type |
 | `03-k3d` | `k3d` | The k3d cluster with one server and three CPU agents, and the private kubeconfig |
@@ -131,7 +131,7 @@ The script asks for confirmation; `--yes` skips the prompt. It stops the website
 | Option | Also removes |
 | --- | --- |
 | `--purge-workspace` | The workspace `~/runai-oss-labs`, including certificates, the installer, and installer diagnostics |
-| `--all` | Everything setup installed: the workspace, the k3s and driver images, kubectl, k3d, Helm, yq, NVIDIA userspace that setup added, and the apt packages setup added (including Docker and Node.js if setup installed them). It also removes the NodeSource repository, restores the Docker runtime setting, and deletes the website build, caches, and setup log. If setup replaced the kernel module with r615, that driver stays; `--all` does not restore the original cloud driver |
+| `--all` | Everything setup installed: the workspace, the k3s and driver images, kubectl, k3d, Helm, yq, NVIDIA userspace that setup added, and the apt packages setup added (including Docker and Node.js if setup installed them). It also removes the NodeSource repository, restores the Docker runtime setting and inotify limits, and deletes the website build, caches, and setup log. If setup replaced the kernel module with r615, that driver stays; `--all` does not restore the original cloud driver |
 
 Setup records what it installs in `/var/lib/runai-oss-lab`, so `--all` removes only what setup added and keeps anything that was already on the VM. A kernel-module replacement is the exception: the VM stays on r615. It does not touch your own computer: remove the hosts entry there yourself.
 

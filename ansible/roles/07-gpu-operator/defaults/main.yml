@@ -5,5 +5,7 @@ gpu_smoke_pod: lab-physical-smi
 k3d_gpu_container: "k3d-{{ k3d_gpu_node }}-0"
 nvidia_runtime_drop_in: /var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.d/99-nvidia.toml
 nvidia_containerd_config: /var/lib/rancher/k3s/agent/etc/containerd/config.toml
-nvidia_runtime_name: runtimes.nvidia
+# k3s v1.37 quotes the runtime name in the generated config.toml
+# (runtimes.'nvidia'), so grep for the toolkit binary instead.
+nvidia_runtime_name: nvidia-container-runtime
 gpu_os_release: "{{ repo_root }}/config/gpu-node-os-release"

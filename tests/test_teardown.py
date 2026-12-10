@@ -85,6 +85,8 @@ class TeardownTests(unittest.TestCase):
                 self.assertIn('runai-oss-workshop.service', sudo_calls)
             self.assertIn('Kept workspace', result.stdout)
             self.assertIn('Use --all to remove them too', result.stdout)
+            self.assertNotIn('99-runai-oss-lab-inotify.conf', sudo_calls)
+            self.assertNotIn('inotify-sysctl', sudo_calls)
             self.assertIn('keep-this', (home / '.bashrc').read_text())
             self.assertNotIn('BEGIN Runai workshop kubeconfig', (home / '.bashrc').read_text())
             self.assertTrue((home / 'runai-oss-labs').is_dir())
@@ -154,3 +156,47 @@ class TeardownTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn('Uninstalling the NVIDIA userspace that setup installed.', result.stdout)
         self.assertIn('nvidia-installer --uninstall --silent', log)
+
+    def test_all_restores_inotify_limits(self):
+        with tempfile.TemporaryDirectory(prefix='teardown-inotify-') as temp:
+            home = Path(temp)
+            bindir = home / 'bin'
+            bindir.mkdir()
+            sudo_log = home / 'sudo.log'
+            (bindir / 'sudo').write_text(
+                '#!/bin/sh\n'
+                'printf "%s\\n" "$*" >> "$TEARDOWN_SUDO_LOG"\n'
+                'if [ "$1" = test ]; then\n'
+                '  case "$3" in\n'
+                '    */inotify-sysctl|*/inotify-sysctl.orig|/etc/sysctl.d/99-runai-oss-lab-inotify.conf)\n'
+                '      exit 0 ;;\n'
+                '    *) exit 1 ;;\n'
+                '  esac\n'
+                'fi\n'
+                'exit 0\n'
+            )
+            for name, body in {
+                'helm': '#!/bin/sh\nexit 0\n',
+                'docker': '#!/bin/sh\nexit 0\n',
+                'kubectl': '#!/bin/sh\nexit 1\n',
+            }.items():
+                path = bindir / name
+                path.write_text(body)
+                path.chmod(0o755)
+            (bindir / 'sudo').chmod(0o755)
+            (home / 'runai-oss-labs').mkdir()
+            env = dict(
+                os.environ,
+                HOME=str(home),
+                PATH=f'{bindir}:/usr/bin:/bin',
+                TEARDOWN_SUDO_LOG=str(sudo_log),
+            )
+            result = subprocess.run(
+                ['/bin/bash', str(TEARDOWN), '--yes', '--all'],
+                cwd='/tmp', env=env, text=True, capture_output=True, check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            log = sudo_log.read_text()
+            self.assertIn('rm -rf -- /etc/sysctl.d/99-runai-oss-lab-inotify.conf', log)
+            self.assertIn('sysctl -p /var/lib/runai-oss-lab/inotify-sysctl.orig', log)
+            self.assertIn('Restored the original inotify limits.', result.stdout)

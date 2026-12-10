@@ -148,6 +148,11 @@
               - test
               - -f
               - "{{ nvidia_runtime_drop_in }}"
+          register: nvidia_drop_in
+          until: nvidia_drop_in.rc == 0
+          retries: 90
+          delay: 5
+          changed_when: false
 
         - name: Restart the physical k3d node so K3s imports the NVIDIA runtime
           become: true
