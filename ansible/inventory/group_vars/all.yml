@@ -16,7 +16,9 @@ k3d_worker_nodes:
 # Extra k3d agent that receives the host GPU. CPU nodes stay on fake-gpu-operator.
 k3d_gpu_node: lab-gpu-1
 gpu_operator_version: v26.7.1
-# Must match the loaded kernel module and config.yaml driver.version.
+# GPU fractioning needs r615 (MPS v3). Setup replaces a loaded module older
+# than r615 with this version and installs matching userspace. Keep in sync
+# with config.yaml driver.version.
 nvidia_driver_version: "615.71.09"
 gateway_api_version: "{{ lookup('env', 'GATEWAY_API_VERSION') | default('v1.6.3', true) }}"
 kgateway_version: "{{ lookup('env', 'KGATEWAY_VERSION') | default('v2.4.7', true) }}"

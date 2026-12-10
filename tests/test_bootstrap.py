@@ -83,8 +83,19 @@ class BootstrapTests(unittest.TestCase):
         self.assertTrue((ROOT / 'ansible/roles/07-gpu-operator/files/install-gpu-userspace.sh').is_file())
         gpu = (ROOT / 'ansible/roles/07-gpu-operator/tasks/main.yml').read_text()
         self.assertIn('nvidia_driver_version', gpu)
+        self.assertIn('Install the NVIDIA driver on the host', gpu)
         self.assertNotIn('reload-gpu-runtime.py', gpu)
         self.assertNotIn('check-gpu-node.py', gpu)
+        installer = (ROOT / 'ansible/roles/07-gpu-operator/files/install-gpu-userspace.sh').read_text()
+        self.assertIn('--kernel-module-type=open', installer)
+        self.assertIn('linux-headers-', installer)
+        self.assertIn('CONFIG_CC_VERSION_TEXT', installer)
+        self.assertIn('cc-bin', installer)
+        self.assertNotIn('--compiler', installer)
+        self.assertIn('--no-kernel-module', installer)
+        self.assertIn('nvidia-kernel', installer)
+        values = (ROOT / 'ansible/roles/07-gpu-operator/files/values.yaml').read_text()
+        self.assertIn('driver:\n  enabled: false', values)
         fake = (ROOT / 'ansible/roles/06-fake-gpu-operator/tasks/main.yml').read_text()
         self.assertIn('strip-fake-gpu-label.py', fake)
         self.assertNotIn('configure-mixed-gpu.py', fake)
@@ -105,6 +116,116 @@ class BootstrapTests(unittest.TestCase):
         self.assertIn('--version is required', missing.stderr)
         incomplete = subprocess.run(['bash', str(script), '--version'], capture_output=True, text=True)
         self.assertEqual(incomplete.returncode, 2)
+
+    def gpu_install_dry_run(self, *, kernel_line, smi=None, version='615.71.09', device=True):
+        work = self.base / 'gpu-install'
+        work.mkdir(exist_ok=True)
+        bindir = work / 'bin'
+        bindir.mkdir(exist_ok=True)
+        device_path = work / 'nvidia0'
+        if device:
+            device_path.touch()
+        elif device_path.exists():
+            device_path.unlink()
+        version_path = work / 'nvidia-version'
+        version_path.write_text(kernel_line + '\n')
+        smi_path = bindir / 'nvidia-smi'
+        if smi is None:
+            smi_path.write_text('#!/bin/sh\nexit 1\n')
+        else:
+            smi_path.write_text(f'#!/bin/sh\nprintf "%s\\n" "{smi}"\n')
+        smi_path.chmod(0o755)
+        docker = bindir / 'docker'
+        docker.write_text('#!/bin/sh\necho docker-should-not-run >&2\nexit 99\n')
+        docker.chmod(0o755)
+        env = {
+            **os.environ,
+            'PATH': f'{bindir}:/usr/bin:/bin',
+            'NVIDIA_DEVICE': str(device_path),
+            'NVIDIA_DRIVER_VERSION_FILE': str(version_path),
+        }
+        script = ROOT / 'ansible/roles/07-gpu-operator/files/install-gpu-userspace.sh'
+        return subprocess.run(
+            ['bash', str(script), '--version', version, '--dry-run'],
+            capture_output=True, text=True, env=env,
+        )
+
+    def gpu_install_fields(self, result):
+        fields = {}
+        for line in result.stdout.splitlines():
+            if '=' in line:
+                key, value = line.split('=', 1)
+                fields[key] = value
+        return fields
+
+    def test_gpu_install_replaces_a_kernel_older_than_r615(self):
+        result = self.gpu_install_dry_run(
+            kernel_line='NVRM version: NVIDIA UNIX x86_64 Kernel Module  550.127.05',
+            smi='550.127.05',
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        fields = self.gpu_install_fields(result)
+        self.assertEqual(fields['plan'], 'kernel')
+        self.assertEqual(fields['install_version'], '615.71.09')
+        self.assertEqual(fields['status'], 'changed')
+        self.assertNotIn('docker-should-not-run', result.stderr)
+
+    def test_gpu_install_replaces_r610(self):
+        result = self.gpu_install_dry_run(
+            kernel_line='NVRM version: NVIDIA UNIX Open Kernel Module  610.57.04',
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        fields = self.gpu_install_fields(result)
+        self.assertEqual(fields['plan'], 'kernel')
+        self.assertEqual(fields['kernel_major'], '610')
+
+    def test_gpu_install_keeps_matching_r615(self):
+        result = self.gpu_install_dry_run(
+            kernel_line='NVRM version: NVIDIA UNIX Open Kernel Module  615.71.09',
+            smi='615.71.09',
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        fields = self.gpu_install_fields(result)
+        self.assertEqual(fields['plan'], 'unchanged')
+        self.assertEqual(fields['status'], 'unchanged')
+        self.assertNotIn('install_version', fields)
+
+    def test_gpu_install_adds_userspace_when_r615_kernel_has_none(self):
+        result = self.gpu_install_dry_run(
+            kernel_line='NVRM version: NVIDIA UNIX Open Kernel Module  615.71.09',
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        fields = self.gpu_install_fields(result)
+        self.assertEqual(fields['plan'], 'userspace')
+        self.assertEqual(fields['install_version'], '615.71.09')
+        self.assertEqual(fields['status'], 'changed')
+
+    def test_gpu_install_keeps_any_r615_kernel(self):
+        result = self.gpu_install_dry_run(
+            kernel_line='NVRM version: NVIDIA UNIX Open Kernel Module  615.80.00',
+            smi='615.80.00',
+            version='615.71.09',
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        fields = self.gpu_install_fields(result)
+        self.assertEqual(fields['plan'], 'unchanged')
+
+    def test_gpu_install_matches_userspace_to_an_existing_r615_kernel(self):
+        result = self.gpu_install_dry_run(
+            kernel_line='NVRM version: NVIDIA UNIX Open Kernel Module  615.80.00',
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        fields = self.gpu_install_fields(result)
+        self.assertEqual(fields['plan'], 'userspace')
+        self.assertEqual(fields['install_version'], '615.80.00')
+
+    def test_gpu_install_dry_run_requires_the_device(self):
+        result = self.gpu_install_dry_run(
+            kernel_line='NVRM version: NVIDIA UNIX Open Kernel Module  615.71.09',
+            device=False,
+        )
+        self.assertEqual(result.returncode, 1)
+        self.assertIn('/dev/nvidia0 is missing', result.stderr)
 
     def test_jobset_workload_type_sits_beside_its_script(self):
         self.assertTrue((ROOT / 'scripts/jobset-workload-type.json').is_file())

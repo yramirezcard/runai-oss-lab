@@ -27,10 +27,12 @@ Default: reset this VM so scripts/brev-setup.sh can provision it again.
                     (certificates, installer, installer diagnostics).
 --all               Remove everything setup created: everything above, the
                     workspace, the k3s and NVIDIA driver images, kubectl, k3d,
-                    Helm, yq, the NVIDIA userspace and the apt packages that
-                    setup installed (including Docker and Node.js when setup
-                    installed them), the NodeSource repository, the Docker
-                    runtime change, the website build, caches, and setup logs.
+                    Helm, yq, NVIDIA userspace that setup added, and the apt
+                    packages that setup installed (including Docker and Node.js
+                    when setup installed them), the NodeSource repository, the
+                    Docker runtime change, the website build, caches, and setup
+                    logs. If setup replaced the kernel module with r615, that
+                    driver stays; --all does not restore the original cloud driver.
 --yes               Run without the confirmation prompt
 -h, --help          Show this help
 EOF
@@ -250,6 +252,10 @@ remove_tools() {
 }
 
 uninstall_nvidia_userspace() {
+    if sudo test -f "$state_dir/nvidia-kernel"; then
+        printf 'Kept the r615 NVIDIA kernel module that setup installed; --all does not restore the original cloud driver.\n'
+        return 0
+    fi
     sudo test -f "$state_dir/nvidia-userspace" || return 0
     if command -v nvidia-installer >/dev/null 2>&1; then
         printf 'Uninstalling the NVIDIA userspace that setup installed.\n'

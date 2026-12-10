@@ -5,7 +5,7 @@ This repository is a launchable package, not a published Brev launchable URL.
 - Repository: `https://github.com/yramirezcard/runai-oss-lab`
 - Ref: pin the reviewed commit for this workshop and record its SHA before publishing.
 - Runtime: full VM, Ubuntu 22.04 or 24.04 **amd64**, systemd; no nested VM required.
-- Hardware: **one NVIDIA GPU** with its kernel module loaded (`/dev/nvidia0` present), 24 vCPU / 64 GB RAM minimum; recommend 32 vCPU / 96 GB RAM, 250 GB disk, at least 180 GiB free. Setup installs the matching NVIDIA userspace, Container Toolkit, and GPU Operator itself.
+- Hardware: **one NVIDIA GPU** with its kernel module loaded (`/dev/nvidia0` present), 24 vCPU / 64 GB RAM minimum; recommend 32 vCPU / 96 GB RAM, 250 GB disk, at least 180 GiB free. Setup installs driver 615.71.09 (kernel module when the loaded driver is older than r615, plus userspace), the Container Toolkit, and GPU Operator itself. The GPU Operator does not manage the driver.
 - User: `ubuntu`, with passwordless sudo, and cgroup v2.
 - Setup command: `./scripts/brev-setup.sh` from the clone. The script finds its own location, so the launcher's starting directory does not matter.
 - Set `RUNAI_DOMAIN` and `RUNAI_URL` in `.env` to the real Run:ai access values. Optionally set a verified installer URL and checksum.

@@ -30,6 +30,20 @@
     - name: Publish the Run:ai domain on this VM and in CoreDNS
       ansible.builtin.include_tasks: dns.yml
 
+    # Programmed only means the Gateway object has an address. The Envoy proxy
+    # can still be pulling an image, so curl would time out on empty endpoints.
+    - name: Wait for the Run:ai Gateway proxy to become Ready
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - wait
+          - --for=condition=Available
+          - "deployment/{{ runai_gateway_name }}"
+          - -n
+          - "{{ runai_gateway_namespace }}"
+          - --timeout=180s
+      changed_when: false
+
     - name: Verify the Gateway host listener with the intended TLS hostname
       ansible.builtin.command:
         # The DNS tasks map the hostname to the Gateway's published node address.

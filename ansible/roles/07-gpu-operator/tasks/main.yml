@@ -13,8 +13,9 @@
   when: not ansible_check_mode
   block:
     # ensure-gpu-node.py mounts nvidia-smi and the MPS binaries only when they
-    # exist on the host, so the userspace has to be installed first.
-    - name: Install matching NVIDIA userspace on the host
+    # exist on the host, so the driver has to be installed first. The script
+    # replaces a loaded module older than r615 and installs matching userspace.
+    - name: Install the NVIDIA driver on the host
       become: true
       ansible.builtin.command:
         argv:

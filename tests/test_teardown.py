@@ -96,3 +96,61 @@ class TeardownTests(unittest.TestCase):
             self.assertEqual(_sha256(bashrc), before['bashrc'])
         if before['kubeconfig'] is not None:
             self.assertEqual(_sha256(kubeconfig), before['kubeconfig'])
+
+    def teardown_all_with_nvidia_state(self, *present_markers):
+        with tempfile.TemporaryDirectory(prefix='teardown-nvidia-') as temp:
+            home = Path(temp)
+            bindir = home / 'bin'
+            bindir.mkdir()
+            sudo_log = home / 'sudo.log'
+            markers = ' '.join(present_markers)
+            (bindir / 'sudo').write_text(
+                '#!/bin/sh\n'
+                'printf "%s\\n" "$*" >> "$TEARDOWN_SUDO_LOG"\n'
+                f'MARKERS="{markers}"\n'
+                'if [ "$1" = test ] && [ "$2" = -f ]; then\n'
+                '  case "$3" in\n'
+                '    */nvidia-kernel) [ -n "$MARKERS" ] && echo "$MARKERS" | grep -qw nvidia-kernel; exit $? ;;\n'
+                '    */nvidia-userspace) [ -n "$MARKERS" ] && echo "$MARKERS" | grep -qw nvidia-userspace; exit $? ;;\n'
+                '    *) exit 1 ;;\n'
+                '  esac\n'
+                'fi\n'
+                'exit 0\n'
+            )
+            for name, body in {
+                'nvidia-installer': '#!/bin/sh\necho uninstall-ran >> "$TEARDOWN_SUDO_LOG"\nexit 0\n',
+                'helm': '#!/bin/sh\nexit 0\n',
+                'docker': '#!/bin/sh\nexit 0\n',
+                'kubectl': '#!/bin/sh\nexit 1\n',
+            }.items():
+                path = bindir / name
+                path.write_text(body)
+                path.chmod(0o755)
+            (bindir / 'sudo').chmod(0o755)
+            (home / 'runai-oss-labs').mkdir()
+            env = dict(
+                os.environ,
+                HOME=str(home),
+                PATH=f'{bindir}:/usr/bin:/bin',
+                TEARDOWN_SUDO_LOG=str(sudo_log),
+            )
+            result = subprocess.run(
+                ['/bin/bash', str(TEARDOWN), '--yes', '--all'],
+                cwd='/tmp', env=env, text=True, capture_output=True, check=False,
+            )
+            log = sudo_log.read_text() if sudo_log.exists() else ''
+            return result, log
+
+    def test_all_keeps_a_replaced_kernel_module(self):
+        result, log = self.teardown_all_with_nvidia_state('nvidia-kernel', 'nvidia-userspace')
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn('Kept the r615 NVIDIA kernel module', result.stdout)
+        self.assertNotIn('Uninstalling the NVIDIA userspace', result.stdout)
+        self.assertNotIn('nvidia-installer --uninstall', log)
+        self.assertNotIn('uninstall-ran', log)
+
+    def test_all_uninstalls_userspace_when_the_kernel_was_not_replaced(self):
+        result, log = self.teardown_all_with_nvidia_state('nvidia-userspace')
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn('Uninstalling the NVIDIA userspace that setup installed.', result.stdout)
+        self.assertIn('nvidia-installer --uninstall --silent', log)

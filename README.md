@@ -46,7 +46,7 @@ The four CPU nodes run real kubelets, so Pods really start and produce logs. fak
 | Resource | Requirement |
 | --- | --- |
 | OS | Ubuntu 22.04 or 24.04, amd64, systemd, cgroup v2 |
-| GPU | One NVIDIA GPU with its kernel module loaded (`/dev/nvidia0` present). Setup installs userspace driver 615.71.09 to match the loaded module, then the Container Toolkit and GPU Operator v26.7.1 on `lab-gpu-1` |
+| GPU | One NVIDIA GPU with its kernel module loaded (`/dev/nvidia0` present). Setup installs driver 615.71.09 (kernel module and userspace) when the loaded module is older than r615, then the Container Toolkit and GPU Operator v26.7.1 on `lab-gpu-1`. The GPU Operator does not manage the driver. |
 | CPU | 24 vCPU minimum, 32 recommended |
 | Memory | 64 GB minimum, 96 GB recommended |
 | Disk | 250 GB, with at least 180 GiB free before setup |
@@ -77,7 +77,7 @@ Each setting comes from one place. When a setting appears in more than one sourc
 | `04-node-labels` | `node-labels` | Labels that place platform services, ServiceLB, and simulated GPUs on the CPU nodes |
 | `05-ingress-tls-dns` | `ingress-tls-dns` | Lab CA and certificates, kgateway, the Run:ai Gateway, and DNS on the VM and in CoreDNS |
 | `06-fake-gpu-operator` | `fake-gpu-operator` | Eight fake GPUs on each CPU node |
-| `07-gpu-operator` | `gpu-operator` | NVIDIA userspace on the host, the `lab-gpu-1` node, and the NVIDIA GPU Operator on that node |
+| `07-gpu-operator` | `gpu-operator` | NVIDIA driver on the host (kernel module if older than r615, plus userspace), the `lab-gpu-1` node, and the NVIDIA GPU Operator on that node |
 | `08-workshop` | `workshop` | Website build and its systemd service |
 | `09-runai` | `runai` | Run:ai installation from `config.yaml`, post-install cluster settings, and the Kubeflow Training Operator |
 | `10-runai-cli` | `runai-cli` | The `runai` researcher CLI for the learner |
@@ -131,9 +131,9 @@ The script asks for confirmation; `--yes` skips the prompt. It stops the website
 | Option | Also removes |
 | --- | --- |
 | `--purge-workspace` | The workspace `~/runai-oss-labs`, including certificates, the installer, and installer diagnostics |
-| `--all` | Everything setup installed: the workspace, the k3s and driver images, kubectl, k3d, Helm, yq, the NVIDIA userspace, and the apt packages setup added (including Docker and Node.js if setup installed them). It also removes the NodeSource repository, restores the Docker runtime setting, and deletes the website build, caches, and setup log |
+| `--all` | Everything setup installed: the workspace, the k3s and driver images, kubectl, k3d, Helm, yq, NVIDIA userspace that setup added, and the apt packages setup added (including Docker and Node.js if setup installed them). It also removes the NodeSource repository, restores the Docker runtime setting, and deletes the website build, caches, and setup log. If setup replaced the kernel module with r615, that driver stays; `--all` does not restore the original cloud driver |
 
-Setup records what it installs in `/var/lib/runai-oss-lab`, so `--all` removes only what setup added and keeps anything that was already on the VM. It does not touch your own computer: remove the hosts entry there yourself.
+Setup records what it installs in `/var/lib/runai-oss-lab`, so `--all` removes only what setup added and keeps anything that was already on the VM. A kernel-module replacement is the exception: the VM stays on r615. It does not touch your own computer: remove the hosts entry there yourself.
 
 ## OSS projects and references
 

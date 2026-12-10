@@ -6,9 +6,9 @@ operator:
     kubernetes.io/os: linux
     workshop.runai.dev/compute: cpu
 # The driver container runs with hostPID inside the k3d node and that node's
-# entrypoint exits when the installer reloads the driver. The host already
-# has the open 615.71.09 module loaded. 07-gpu-operator installs the matching
-# userspace on the VM, and the bind-mounted linker directory makes those
+# entrypoint exits when the installer reloads the driver. 07-gpu-operator
+# installs r615 on the VM (kernel module when the loaded driver is older than
+# r615, plus userspace). The bind-mounted linker directory makes those
 # libraries visible inside the node.
 driver:
   enabled: false

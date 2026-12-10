@@ -110,7 +110,7 @@ lab-worker-3        fake-gpu   false      NVIDIA-H100-80GB-HBM3   8       8
 
 </ExpectedOutput>
 
-The `lab-gpu-1` node carries the real GPU and belongs to the `real-gpu` node pool. The GPU Operator's driver container is disabled, so the driver version that the node reports, `615.71.09`, is the driver already loaded on the VM. Read the labels that the real operator wrote for that GPU.
+The `lab-gpu-1` node carries the real GPU and belongs to the `real-gpu` node pool. The GPU Operator's driver container is disabled, so the driver version that the node reports, `615.71.09`, is the host driver setup installed on the VM. Read the labels that the real operator wrote for that GPU.
 
 ```bash shell="Physical GPU"
 kubectl get nodes -l workshop.runai.dev/compute=gpu -o 'custom-columns=NODE:.metadata.name,POOL:.metadata.labels.runai/node-pool,PRODUCT:.metadata.labels.nvidia\.com/gpu\.product,DRIVER:.metadata.labels.nvidia\.com/cuda\.driver-version\.full,CUDA:.metadata.labels.nvidia\.com/cuda\.runtime-version\.full,GPUS:.status.allocatable.nvidia\.com/gpu'

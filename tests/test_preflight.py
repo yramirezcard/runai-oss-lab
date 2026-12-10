@@ -11,7 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 @unittest.skipIf(os.geteuid() == 0, 'Preflight must run as a non-root learner')
 class PreflightTests(unittest.TestCase):
     def run_preflight(self, *, cpus=24, free_gib=180, cgroup='cgroup2fs', sudo_rc=0,
-                      gpu=True, module=True):
+                      gpu=True, module=True,
+                      module_text='NVRM version: NVIDIA UNIX Open Kernel Module  615.71.09\n'):
         with tempfile.TemporaryDirectory() as temp:
             bindir = Path(temp)
             probes = bindir / 'gpu-probes'
@@ -20,7 +21,7 @@ class PreflightTests(unittest.TestCase):
             if gpu:
                 device.touch()
             if module:
-                version.write_text('NVRM version: NVIDIA UNIX Open Kernel Module  615.71.09\n')
+                version.write_text(module_text)
             commands = {
                 'uname': 'case "$1" in -s) echo Linux;; -m) echo x86_64;; esac',
                 'id': 'echo ubuntu',
@@ -57,6 +58,12 @@ class PreflightTests(unittest.TestCase):
         result = self.run_preflight()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('NVIDIA kernel module', result.stdout)
+
+    def test_gpu_host_with_an_older_kernel_module_passes(self):
+        result = self.run_preflight(
+            module_text='NVRM version: NVIDIA UNIX x86_64 Kernel Module  550.127.05\n')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('550.127.05', result.stdout)
 
     def test_host_without_a_gpu_is_rejected(self):
         result = self.run_preflight(gpu=False)
