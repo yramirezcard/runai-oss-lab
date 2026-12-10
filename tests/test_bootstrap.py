@@ -86,6 +86,10 @@ class BootstrapTests(unittest.TestCase):
         self.assertIn('Install the NVIDIA driver on the host', gpu)
         self.assertIn('nvidia_runtime_drop_in', gpu)
         self.assertGreater(gpu.index('until: nvidia_drop_in.rc == 0'), gpu.index('Install the GPU Operator'))
+        confirm = gpu.split('Confirm K3s imported the NVIDIA runtime', 1)[1]
+        self.assertIn('crictl', confirm)
+        self.assertIn('until: nvidia_runtime_name in', confirm)
+        self.assertNotIn('nvidia_containerd_config', confirm.split('- name:', 1)[0])
         defaults = (ROOT / 'ansible/roles/07-gpu-operator/defaults/main.yml').read_text()
         self.assertIn('nvidia_runtime_name: nvidia-container-runtime', defaults)
         self.assertNotIn('reload-gpu-runtime.py', gpu)

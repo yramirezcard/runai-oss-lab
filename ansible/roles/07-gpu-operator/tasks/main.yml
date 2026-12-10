@@ -119,7 +119,8 @@
       changed_when: true
 
     # The toolkit writes the runtime drop-in and leaves containerd running.
-    # K3s reads that directory only when the node process starts again.
+    # K3s reads that directory only when the node process starts again, and
+    # it does not inline the drop-in into config.toml.
     - name: Check whether K3s already imported the NVIDIA runtime
       become: true
       ansible.builtin.command:
@@ -127,16 +128,14 @@
           - docker
           - exec
           - "{{ k3d_gpu_container }}"
-          - grep
-          - -q
-          - "{{ nvidia_runtime_name }}"
-          - "{{ nvidia_containerd_config }}"
+          - crictl
+          - info
       register: nvidia_runtime_imported
       changed_when: false
       failed_when: false
 
     - name: Reload the NVIDIA runtime on the physical node
-      when: nvidia_runtime_imported.rc != 0
+      when: nvidia_runtime_name not in (nvidia_runtime_imported.stdout | default(''))
       block:
         - name: Require the NVIDIA runtime drop-in
           become: true
@@ -183,10 +182,13 @@
               - docker
               - exec
               - "{{ k3d_gpu_container }}"
-              - grep
-              - -q
-              - "{{ nvidia_runtime_name }}"
-              - "{{ nvidia_containerd_config }}"
+              - crictl
+              - info
+          register: nvidia_runtime_confirm
+          until: nvidia_runtime_name in (nvidia_runtime_confirm.stdout | default(''))
+          retries: 30
+          delay: 2
+          changed_when: false
 
     - name: Wait until the physical node advertises a GPU
       ansible.builtin.command:
