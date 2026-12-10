@@ -10,7 +10,7 @@ lessons = {p.stem for p in (ROOT / 'web/src/content').glob('*.mdx')}
 errors = []
 if len(slugs) != len(set(slugs)) or set(slugs) != lessons:
     errors.append('Curriculum slugs must be unique and match the MDX lessons')
-files = [ROOT / 'README.md', * (ROOT / 'docs').glob('*.md'),
+files = [ROOT / 'README.md',
          * (ROOT / 'brev').glob('*.md'), * (ROOT / 'web/src').rglob('*.mdx'),
          * (ROOT / 'web/src').rglob('*.tsx')]
 assets = set()
@@ -18,7 +18,7 @@ count = 0
 for source in files:
     text = re.sub(r'```.*?```', '', source.read_text(), flags=re.S)
     links = re.findall(r'\]\(([^\s)]+)\)', text)
-    links += re.findall(r'(?:href|src)="([^"]+)"', text)
+    links += re.findall(r'(?:href|src|srcset)="([^"]+)"', text)
     for link in links:
         parsed = urlsplit(link)
         if parsed.scheme or parsed.netloc or not parsed.path:

@@ -1,0 +1,24 @@
+---
+- name: Ensure the learner workspace and its scripts directory exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - "{{ lab_workspace }}"
+    - "{{ lab_workspace }}/scripts"
+
+- name: Stage the JobSet registration script and its workload type
+  ansible.builtin.copy:
+    src: "{{ repo_root }}/scripts/{{ item.name }}"
+    dest: "{{ lab_workspace }}/scripts/{{ item.name }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {name: register-jobset.sh, mode: "0755"}
+    - {name: jobset-workload-type.json, mode: "0644"}
+
+- name: Record the checkout used by staged helpers
+  ansible.builtin.copy:
+    content: "{{ repo_root }}\n"
+    dest: "{{ lab_workspace }}/.workshop-repo"
+    mode: "0644"

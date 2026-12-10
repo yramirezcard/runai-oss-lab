@@ -1,6 +1,6 @@
 ---
-# The four k3d nodes already exist.
-# CPU_ONLY_LAB, from .env, chooses this simulator.
+# fake-gpu-operator advertises eight simulated GPUs on each of the four CPU
+# nodes. The physical GPU node is left to 07-gpu-operator.
 - name: Require the fake GPU operator chart version
   ansible.builtin.assert:
     that: fake_gpu_operator_version | length > 0
@@ -10,16 +10,16 @@
   ansible.builtin.set_fact:
     fake_gpu_operator_chart_version: "{{ fake_gpu_operator_version | regex_replace('^v', '') }}"
 
-- name: Require CPU_ONLY_LAB to be true or false
-  ansible.builtin.assert:
-    that: cpu_only_lab | lower in ['true', 'false', 'yes', 'no', '1', '0']
-    fail_msg: Set CPU_ONLY_LAB to true or false in .env.
-
-- name: Install fake-gpu-operator on a CPU-only lab
-  when:
-    - not ansible_check_mode
-    - cpu_only_lab | bool
+- name: Install fake-gpu-operator on the CPU nodes
+  when: not ansible_check_mode
   block:
+    - name: Create the fake-gpu-operator namespace
+      ansible.builtin.command:
+        argv: [kubectl, create, namespace, fake-gpu-operator]
+      register: simulation_namespace
+      changed_when: simulation_namespace.rc == 0
+      failed_when: simulation_namespace.rc != 0 and "AlreadyExists" not in simulation_namespace.stderr
+
     - name: Allow the device plugin to register with the worker kubelets
       ansible.builtin.command:
         argv:
@@ -30,29 +30,10 @@
           - pod-security.kubernetes.io/enforce=privileged
           - pod-security.kubernetes.io/warn=privileged
           - --overwrite
-      register: simulation_namespace
-      changed_when: "'labeled' in simulation_namespace.stdout or 'created' in simulation_namespace.stdout"
-      failed_when: false
+      register: simulation_namespace_label
+      changed_when: "'not labeled' not in simulation_namespace_label.stdout"
 
-    - name: Create the simulator namespace before labeling it
-      when: simulation_namespace.rc != 0
-      ansible.builtin.command:
-        argv: [kubectl, create, namespace, fake-gpu-operator]
-      changed_when: true
-
-    - name: Mark the simulator namespace privileged
-      ansible.builtin.command:
-        argv:
-          - kubectl
-          - label
-          - namespace
-          - fake-gpu-operator
-          - pod-security.kubernetes.io/enforce=privileged
-          - pod-security.kubernetes.io/warn=privileged
-          - --overwrite
-      changed_when: true
-
-    - name: Install fake-gpu-operator on the CPU nodes
+    - name: Install the fake-gpu-operator chart
       ansible.builtin.command:
         argv:
           - helm
@@ -64,34 +45,63 @@
           - "{{ fake_gpu_operator_chart_version }}"
           - --namespace
           - fake-gpu-operator
-          - --create-namespace
           - --values
           - "{{ role_path }}/files/values.yaml"
           - --post-renderer
-          - "{{ repo_root }}/scripts/fake-post-render.py"
+          - "{{ role_path }}/files/fake-post-render.py"
           - --wait
           - --timeout
           - 10m
       changed_when: true
 
+    # The KAI binder starts in fake reservation mode when any node carries
+    # run.ai/fake.gpu=true at install time. Strip that label here, before
+    # 09-runai. Reservation runtime class is configured after installation.
     - name: Keep fake-gpu-operator from switching the binder into fake reservation mode
       ansible.builtin.command:
         argv:
           - python3
-          - "{{ repo_root }}/scripts/configure-mixed-gpu.py"
+          - "{{ role_path }}/files/strip-fake-gpu-label.py"
           - --kubeconfig
           - "{{ lab_kubeconfig }}"
-      register: mixed_gpu
-      changed_when: "'status=changed' in mixed_gpu.stdout"
+      register: fake_gpu_label
+      changed_when: "'status=changed' in fake_gpu_label.stdout"
 
-    - name: Wait until the lab nodes advertise eight GPUs
+    # The capacity check requires gpu-fractioning.nvidia.com/Ready on the CPU
+    # nodes. The installer can clear that condition, so 09-runai runs this
+    # script again after Run:ai is installed.
+    - name: Mark fake GPU nodes ready for fraction checks
       ansible.builtin.command:
-        argv: [python3, "{{ repo_root }}/scripts/check-capacity.py"]
-      environment:
-        KUBECONFIG: "{{ lab_kubeconfig }}"
+        argv:
+          - python3
+          - "{{ role_path }}/files/mark-fake-gpu-nodes.py"
+          - --kubeconfig
+          - "{{ lab_kubeconfig }}"
+      register: fake_gpu_ready
+      changed_when: "'status=changed' in fake_gpu_ready.stdout"
+
+    - name: Wait until the CPU nodes advertise fake GPUs
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ role_path }}/files/check-capacity.py"
+          - --cpu-nodes
+          - "{{ ([k3d_server_node] + k3d_worker_nodes) | join(',') }}"
+          - --allow-node
+          - "{{ k3d_gpu_node }}"
+          - --gpu-count
+          - "{{ fake_gpu_count }}"
+          - --gpu-product
+          - "{{ fake_gpu_product }}"
+          - --gpu-memory
+          - "{{ fake_gpu_memory }}"
+          - --node-pool
+          - "{{ fake_gpu_node_pool }}"
+          - --kubeconfig
+          - "{{ lab_kubeconfig }}"
       changed_when: false
 
-    - name: Prove a GPU pod runs on a k3d lab node
+    - name: Prove a GPU Pod runs on a CPU node
       ansible.builtin.shell: |
         set -euo pipefail
         kubectl delete pod lab-real-training -n fake-gpu-operator --ignore-not-found --wait=true
@@ -118,8 +128,8 @@
         real_node="$(kubectl get pod lab-real-training -n fake-gpu-operator -o jsonpath='{.spec.nodeName}')"
         printf 'running:%s\n' "$real_node"
         case "$real_node" in
-          lab-control-plane|lab-worker-1|lab-worker-2|lab-worker-3) ;;
-          *) echo "Real pod landed on ${real_node}" >&2; exit 1 ;;
+            lab-control-plane|lab-worker-1|lab-worker-2|lab-worker-3) ;;
+            *) echo "Real pod landed on ${real_node}" >&2; exit 1 ;;
         esac
         kubectl logs pod/lab-real-training -n fake-gpu-operator | grep -q real-pod-step-1
         kubectl delete pod lab-real-training -n fake-gpu-operator --wait=true

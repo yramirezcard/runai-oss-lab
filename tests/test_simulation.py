@@ -75,7 +75,7 @@ kind: Service
 metadata: {name: nvidia-dcgm-exporter-kwok}
 '''
         result = subprocess.run(
-            ['python3', str(ROOT / 'scripts/fake-post-render.py')],
+            ['python3', str(ROOT / 'ansible/roles/06-fake-gpu-operator/files/fake-post-render.py')],
             input=manifest, text=True, capture_output=True, check=False,
         )
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -95,14 +95,30 @@ metadata: {name: nvidia-dcgm-exporter-kwok}
 
     def test_site_installs_fake_gpu_operator_after_the_cluster_exists(self):
         text = (ROOT / 'ansible/site.yml').read_text()
-        self.assertLess(text.index('01-k3s'), text.index('06-fake-gpu-operator'))
-        self.assertLess(text.index('06-fake-gpu-operator'), text.index('08-runai'))
+        self.assertLess(text.index('03-k3d'), text.index('04-node-labels'))
+        self.assertLess(text.index('04-node-labels'), text.index('05-ingress-tls-dns'))
+        self.assertLess(text.index('05-ingress-tls-dns'), text.index('06-fake-gpu-operator'))
+        self.assertLess(text.index('06-fake-gpu-operator'), text.index('09-runai'))
         self.assertNotIn('05-simulation', text)
+        self.assertNotIn('05-networking', text)
         self.assertNotIn('kwok', text.lower())
         role = (ROOT / 'ansible/roles/06-fake-gpu-operator/tasks/main.yml').read_text()
         self.assertIn('oci://ghcr.io/run-ai/fake-gpu-operator/fake-gpu-operator', role)
         self.assertIn('files/values.yaml', role)
-        self.assertIn('cpu_only_lab | bool', role)
+        self.assertNotIn('cpu_only_lab', role)
+        self.assertLess(role.index('mark-fake-gpu-nodes.py'), role.index('check-capacity.py'))
+        self.assertIn('files/fake-post-render.py', role)
+        self.assertIn('files/check-capacity.py', role)
+        self.assertIn('files/strip-fake-gpu-label.py', role)
+        capacity = subprocess.run(
+            ['python3', str(ROOT / 'ansible/roles/06-fake-gpu-operator/files/check-capacity.py'), '--help'],
+            capture_output=True, text=True)
+        self.assertEqual(capacity.returncode, 0, capacity.stderr)
+        self.assertIn('--cpu-nodes', capacity.stdout)
+        self.assertNotIn('configure-mixed-gpu.py', role)
+        policy_dir = ROOT / 'ansible/roles/06-fake-gpu-operator/files'
+        self.assertTrue((policy_dir / 'strip-fake-gpu-label.yaml').is_file())
+        self.assertIn('strip-fake-gpu-label.yaml', (policy_dir / 'strip-fake-gpu-label.py').read_text())
         self.assertIn('real-pod-step-1', role)
         self.assertNotIn('ENABLE_KWOK_NODES', role)
         self.assertNotIn('simulated-gpu', role)
@@ -117,8 +133,10 @@ metadata: {name: nvidia-dcgm-exporter-kwok}
         self.assertNotIn('enable_kwok_nodes', workers)
         defaults = (ROOT / 'config/defaults.env').read_text()
         self.assertNotIn('KWOK', defaults)
-        self.assertNotIn('05-simulation', (ROOT / 'ansible/roles/03-workspace/tasks/main.yml').read_text() + role)
-        self.assertNotIn('kwok', (ROOT / 'ansible/roles/03-workspace/tasks/main.yml').read_text().lower())
+        self.assertNotIn('CPU_ONLY_LAB', defaults)
+        workspace = (ROOT / 'ansible/roles/02-workspace/tasks/main.yml').read_text()
+        self.assertNotIn('05-simulation', workspace + role)
+        self.assertNotIn('kwok', workspace.lower())
         self.assertNotIn('config.yaml', role)
         self.assertNotIn('activate-simulation.sh', role)
         self.assertNotIn('--skip-crds', role)

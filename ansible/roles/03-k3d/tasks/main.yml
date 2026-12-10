@@ -1,0 +1,224 @@
+---
+- name: Require the four-node lab shape
+  ansible.builtin.assert:
+    that:
+      - k3d_version | length > 0
+      - k3d_cluster_name | length > 0
+      - k3s_version | length > 0
+      - (k3d_servers | int) == 1
+      - (k3d_agents | int) == 3
+      - k3d_worker_nodes | length == 3
+    fail_msg: This lab expects k3d with one server and three agents.
+
+- name: Refuse to install beside a host K3s server
+  ansible.builtin.stat:
+    path: /usr/local/bin/k3s-uninstall.sh
+  register: host_k3s_uninstaller
+
+- name: Require a host without a K3s service
+  ansible.builtin.assert:
+    that: not host_k3s_uninstaller.stat.exists
+    fail_msg: Host K3s is still installed. Run scripts/teardown.sh --yes before creating the k3d cluster.
+
+- name: Inspect cluster ownership marker
+  ansible.builtin.stat:
+    path: "{{ lab_workspace }}/.bootstrap-owner"
+  register: owner_marker
+
+- name: Read existing ownership marker
+  ansible.builtin.slurp:
+    src: "{{ lab_workspace }}/.bootstrap-owner"
+  register: owner_content
+  when: owner_marker.stat.exists
+
+- name: List k3d clusters
+  become: true
+  ansible.builtin.command:
+    argv: [k3d, cluster, list, -o, json]
+  register: k3d_clusters
+  changed_when: false
+
+- name: Select this workshop cluster
+  ansible.builtin.set_fact:
+    workshop_cluster: "{{ (k3d_clusters.stdout | from_json) | selectattr('name', 'equalto', k3d_cluster_name) | list }}"
+
+- name: Refuse a cluster owned by another checkout or missing its server
+  when: workshop_cluster | length > 0
+  ansible.builtin.assert:
+    that:
+      - owner_marker.stat.exists
+      - (owner_content.content | default('') | b64decode | trim) == repo_root
+      - (workshop_cluster[0].serversCount | int) == (k3d_servers | int)
+      - (workshop_cluster[0].serversRunning | int) == (k3d_servers | int)
+    fail_msg: Existing k3d cluster must belong to this checkout and have its server running. Run scripts/teardown.sh --yes before recreating it.
+
+- name: Record ownership before creating the cluster
+  when: workshop_cluster | length == 0
+  ansible.builtin.copy:
+    content: "{{ repo_root }}\n"
+    dest: "{{ lab_workspace }}/.bootstrap-owner"
+    mode: "0600"
+
+- name: Wait until the published host ports are free
+  when: workshop_cluster | length == 0
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ item }}"
+    state: stopped
+    timeout: 60
+  loop:
+    - "{{ k3d_api_port.split(':')[1] }}"
+    - "80"
+    - "443"
+
+# Registration labels are re-applied by k3s whenever a node container is
+# recreated. Labels that kubelet may not set on itself live in 04-node-labels.
+- name: Create the four-node k3d cluster
+  when: workshop_cluster | length == 0
+  become: true
+  ansible.builtin.command:
+    argv:
+      - k3d
+      - cluster
+      - create
+      - "{{ k3d_cluster_name }}"
+      - --image
+      - "rancher/k3s:{{ k3s_image_tag }}"
+      - --servers
+      - "{{ k3d_servers }}"
+      - --agents
+      - "{{ k3d_agents }}"
+      - --api-port
+      - "{{ k3d_api_port }}"
+      - --port
+      - "443:443@server:0"
+      - --port
+      - "80:80@server:0"
+      - --k3s-arg
+      - "--disable=traefik@server:*"
+      - --k3s-arg
+      - "--kubelet-arg=max-pods=250@server:*"
+      - --k3s-arg
+      - "--kubelet-arg=max-pods=250@agent:*"
+      - --k3s-arg
+      - "--node-name={{ k3d_server_node }}@server:0"
+      - --k3s-arg
+      - "--node-name={{ k3d_worker_nodes[0] }}@agent:0"
+      - --k3s-arg
+      - "--node-name={{ k3d_worker_nodes[1] }}@agent:1"
+      - --k3s-arg
+      - "--node-name={{ k3d_worker_nodes[2] }}@agent:2"
+      - --k3s-arg
+      - "--node-label=workshop.runai.dev/compute=cpu@server:0"
+      - --k3s-arg
+      - "--node-label=svccontroller.k3s.cattle.io/enablelb=true@server:0"
+      - --k3s-arg
+      - "--node-label=run.ai/simulated-gpu-node-pool=lab@server:0"
+      - --k3s-arg
+      - "--node-label=nvidia.com/gpu.deploy.operands=false@server:0"
+      - --k3s-arg
+      - "--node-label=nvidia.com/gpu.present=true@server:0"
+      - --k3s-arg
+      - "--node-label=workshop.runai.dev/compute=cpu@agent:*"
+      - --k3s-arg
+      - "--node-label=nvidia.com/gpu.present=true@agent:*"
+      - --k3s-arg
+      - "--node-label=run.ai/simulated-gpu-node-pool=lab@agent:*"
+      - --k3s-arg
+      - "--node-label=nvidia.com/gpu.deploy.operands=false@agent:*"
+      - --k3s-arg
+      - "--node-label=svccontroller.k3s.cattle.io/enablelb=false@agent:*"
+      - --kubeconfig-update-default=false
+      - --kubeconfig-switch-context=false
+      - --timeout
+      - 15m
+      - --wait
+  changed_when: true
+
+# k3d is told not to update the default kubeconfig. Alignment talks to the
+# API, so the private copy has to exist before that step. A rerun after
+# teardown deletes the file and would otherwise fail on a brand-new cluster.
+- name: Configure private kubeconfig copies
+  ansible.builtin.include_tasks: kubeconfig.yml
+
+- name: Align k3d agents with the three worker names
+  become: true
+  when: not ansible_check_mode
+  ansible.builtin.command:
+    argv:
+      - python3
+      - "{{ role_path }}/files/align-k3d-agents.py"
+      - --cluster
+      - "{{ k3d_cluster_name }}"
+      - --image
+      - "rancher/k3s:{{ k3s_image_tag }}"
+      - --kubeconfig
+      - "{{ lab_kubeconfig }}"
+      - --worker
+      - "{{ k3d_worker_nodes[0] }}"
+      - --worker
+      - "{{ k3d_worker_nodes[1] }}"
+      - --worker
+      - "{{ k3d_worker_nodes[2] }}"
+      - --keep
+      - "{{ k3d_gpu_node }}"
+  register: align_agents
+  changed_when: "'status=changed' in align_agents.stdout"
+
+- name: Refresh the k3d cluster list
+  become: true
+  ansible.builtin.command:
+    argv: [k3d, cluster, list, -o, json]
+  register: aligned_clusters
+  changed_when: false
+
+# The GPU agent is added later by 07-gpu-operator, so a rerun sees four agents.
+- name: Require one running server and three running CPU agents
+  vars:
+    aligned: "{{ (aligned_clusters.stdout | from_json) | selectattr('name', 'equalto', k3d_cluster_name) | list }}"
+  ansible.builtin.assert:
+    that:
+      - aligned | length == 1
+      - (aligned[0].serversRunning | int) == (k3d_servers | int)
+      - (aligned[0].agentsRunning | int) >= (k3d_agents | int)
+      - (aligned[0].agentsRunning | int) <= ((k3d_agents | int) + 1)
+    fail_msg: The k3d cluster must keep its server, three CPU agents, and at most one GPU agent.
+
+- name: Wait for the Kubernetes API
+  ansible.builtin.command:
+    argv: [kubectl, --request-timeout=5s, get, --raw=/readyz]
+  register: api_ready
+  changed_when: false
+  retries: 60
+  delay: 2
+  until: api_ready.rc == 0
+
+- name: Wait for the four CPU nodes
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - wait
+      - --for=condition=Ready
+      - node/{{ k3d_server_node }}
+      - node/{{ k3d_worker_nodes[0] }}
+      - node/{{ k3d_worker_nodes[1] }}
+      - node/{{ k3d_worker_nodes[2] }}
+      - --timeout=180s
+  changed_when: false
+
+- name: Record the kubelet version
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - node
+      - "{{ k3d_server_node }}"
+      - -o
+      - jsonpath={.status.nodeInfo.kubeletVersion}
+  register: kubelet_version
+  changed_when: false
+
+- name: Require the pinned k3s version on the control-plane node
+  ansible.builtin.assert:
+    that: kubelet_version.stdout == k3s_version
+    fail_msg: "Control-plane kubelet is {{ kubelet_version.stdout }}, expected {{ k3s_version }}."

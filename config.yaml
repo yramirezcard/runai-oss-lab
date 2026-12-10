@@ -19,9 +19,7 @@ controlPlane:
     "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values[0]": cpu
     supportEntitled: false # Support-Entitled Release only
     telemetryService.enabled: false # Support-Entitled Release only
-    #telemetryService.telemetryAuth.token: <SERVICE_API_KEY> # Optional
-    # Gov-ready: add the image pull secret, external PostgreSQL, and hardened control plane values, see Gov-Ready Third-Party Services
-    #global.fipsMode: only # Gov-ready
+
 cluster:
   enabled: true
   name: runai-oss-lab

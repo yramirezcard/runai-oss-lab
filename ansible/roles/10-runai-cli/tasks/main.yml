@@ -1,0 +1,237 @@
+---
+- name: Install the researcher CLI
+  when: not ansible_check_mode
+  block:
+    - name: Detect the VM architecture for the researcher CLI
+      ansible.builtin.command:
+        argv: [uname, -m]
+      register: runai_cli_uname
+      changed_when: false
+
+    - name: Map the VM architecture to a researcher CLI build
+      ansible.builtin.set_fact:
+        runai_cli_arch: "{{ runai_cli_arch_map[runai_cli_uname.stdout] | default('') }}"
+
+    - name: Require a supported researcher CLI build
+      ansible.builtin.assert:
+        that:
+          - runai_cli_arch | length > 0
+          - runai_cli_version | length > 0
+        fail_msg: >-
+          The researcher CLI supports amd64 and arm64.
+          RUNAI_VERSION must be set by scripts/brev-setup.sh.
+
+    - name: Check the installed researcher CLI
+      ansible.builtin.command:
+        argv: ["{{ runai_cli_home }}/bin/runai", version]
+      register: runai_cli_installed
+      changed_when: false
+      failed_when: false
+
+    - name: Decide whether the researcher CLI binary is current
+      ansible.builtin.set_fact:
+        runai_cli_needs_install: "{{ runai_cli_installed.rc != 0 or runai_cli_version not in runai_cli_installed.stdout }}"
+
+    - name: Resolve the in-cluster CLI service
+      when: runai_cli_needs_install | bool
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - -n
+          - runai-backend
+          - get
+          - svc
+          - runai-backend-cli-exposer
+          - -o
+          - json
+      register: runai_cli_service
+      changed_when: false
+      retries: 10
+      delay: 6
+      until: runai_cli_service.rc == 0
+
+    - name: Create the researcher CLI download directory
+      when: runai_cli_needs_install | bool
+      ansible.builtin.file:
+        path: "{{ runai_cli_home }}/bin/.download"
+        state: directory
+        mode: "0755"
+
+    # k3d keeps the service network inside the node containers, so the host
+    # cannot open a ClusterIP. Forward the exposer to a local port first.
+    - name: Forward the researcher CLI service to the host
+      when: runai_cli_needs_install | bool
+      ansible.builtin.shell: |
+        set -euo pipefail
+        port="{{ runai_cli_forward_port }}"
+        target="{{ (runai_cli_service.stdout | from_json).spec.ports[0].port }}"
+        pid_file="{{ runai_cli_home }}/bin/port-forward.pid"
+        log_file="{{ runai_cli_home }}/bin/port-forward.log"
+        if [[ -f "$pid_file" ]]; then
+            kill "$(cat "$pid_file")" >/dev/null 2>&1 || true
+        fi
+        kubectl -n runai-backend port-forward svc/runai-backend-cli-exposer "${port}:${target}" >"$log_file" 2>&1 &
+        echo $! >"$pid_file"
+        for _ in $(seq 1 30); do
+            if (echo >/dev/tcp/127.0.0.1/"$port") >/dev/null 2>&1; then
+                exit 0
+            fi
+            sleep 1
+        done
+        echo "cli-exposer port-forward did not open" >&2
+        cat "$log_file" >&2 || true
+        exit 1
+      args:
+        executable: /bin/bash
+      changed_when: true
+
+    - name: Download the researcher CLI from the control plane
+      when: runai_cli_needs_install | bool
+      ansible.builtin.get_url:
+        url: "http://127.0.0.1:{{ runai_cli_forward_port }}/api/v1/cli-exposer/dist/linux/{{ runai_cli_arch }}/runai"
+        dest: "{{ runai_cli_home }}/bin/.download/runai"
+        mode: "0755"
+        force: true
+        timeout: 180
+      retries: 5
+      delay: 10
+      register: runai_cli_download
+      until: runai_cli_download is succeeded
+
+    - name: Read the downloaded researcher CLI version
+      when: runai_cli_needs_install | bool
+      ansible.builtin.command:
+        argv: ["{{ runai_cli_home }}/bin/.download/runai", version]
+      register: runai_cli_downloaded
+      changed_when: false
+
+    - name: Require the downloaded CLI to match the pinned control plane
+      when: runai_cli_needs_install | bool
+      ansible.builtin.assert:
+        that:
+          - runai_cli_version in runai_cli_downloaded.stdout
+          - "'sdk/' in runai_cli_downloaded.stdout"
+        fail_msg: >-
+          cli-exposer returned {{ runai_cli_downloaded.stdout | default('no version') }},
+          which does not match RUNAI_VERSION {{ runai_cli_version }}.
+
+    - name: Record the researcher CLI SDK version
+      when: runai_cli_needs_install | bool
+      ansible.builtin.set_fact:
+        runai_cli_sdk: "{{ runai_cli_downloaded.stdout.split('sdk/')[1].split()[0] }}"
+
+    - name: Create the researcher CLI version directory
+      when: runai_cli_needs_install | bool
+      ansible.builtin.file:
+        path: "{{ runai_cli_home }}/bin/{{ runai_cli_sdk }}"
+        state: directory
+        mode: "0755"
+
+    - name: Install the researcher CLI binary
+      when: runai_cli_needs_install | bool
+      ansible.builtin.copy:
+        src: "{{ runai_cli_home }}/bin/.download/runai"
+        dest: "{{ runai_cli_home }}/bin/{{ runai_cli_sdk }}/runai"
+        remote_src: true
+        mode: "0755"
+
+    - name: Link the researcher CLI
+      when: runai_cli_needs_install | bool
+      ansible.builtin.file:
+        src: "{{ runai_cli_home }}/bin/{{ runai_cli_sdk }}/runai"
+        dest: "{{ runai_cli_home }}/bin/runai"
+        state: link
+        force: true
+
+    - name: Remove the staged researcher CLI download
+      when: runai_cli_needs_install | bool
+      ansible.builtin.file:
+        path: "{{ runai_cli_home }}/bin/.download"
+        state: absent
+
+    - name: Read the learner shell startup file
+      ansible.builtin.slurp:
+        src: "{{ learner_home }}/.bashrc"
+      register: runai_cli_bashrc
+      failed_when: false
+
+    - name: Drop unmanaged researcher CLI shell lines
+      when:
+        - runai_cli_bashrc.content is defined
+        - "'BEGIN Runai researcher CLI' not in (runai_cli_bashrc.content | b64decode)"
+      ansible.builtin.replace:
+        path: "{{ learner_home }}/.bashrc"
+        regexp: "{{ item }}"
+        replace: ""
+      loop:
+        - "(?m)^export PATH=\\$PATH:.*\\.runai/bin\\n"
+        - "(?m)^source <\\(.*\\.runai/bin/runai completion bash\\)\\n"
+
+    # The marker text is matched by scripts/teardown.sh. Keep both in sync.
+    - name: Add the researcher CLI to the learner shell
+      ansible.builtin.blockinfile:
+        path: "{{ learner_home }}/.bashrc"
+        marker: "# {mark} Runai researcher CLI"
+        block: |
+          export PATH="$PATH:{{ runai_cli_home }}/bin"
+          source <({{ runai_cli_home }}/bin/runai completion bash)
+        create: true
+        mode: "0644"
+
+    - name: Read the researcher CLI configuration
+      ansible.builtin.slurp:
+        src: "{{ runai_cli_home }}/config.json"
+      register: runai_cli_config_file
+      failed_when: false
+
+    # cp-url and auto-update must be set separately. One invocation keeps the
+    # previous update setting. Automatic updates call the public installer,
+    # which requires the UI session token this role does not use.
+    - name: Point the researcher CLI at this control plane
+      when: >-
+        runai_cli_config_file.content is not defined or
+        runai_url not in (runai_cli_config_file.content | b64decode)
+      ansible.builtin.command:
+        argv:
+          - "{{ runai_cli_home }}/bin/runai"
+          - config
+          - set
+          - "--cp-url={{ runai_url }}"
+          - -q
+      environment:
+        HOME: "{{ learner_home }}"
+      changed_when: true
+
+    - name: Disable unattended researcher CLI updates
+      when: >-
+        runai_cli_config_file.content is not defined or
+        '"auto": false' not in (runai_cli_config_file.content | b64decode)
+      ansible.builtin.command:
+        argv:
+          - "{{ runai_cli_home }}/bin/runai"
+          - config
+          - set
+          - --auto-update=disabled
+          - -q
+      environment:
+        HOME: "{{ learner_home }}"
+      changed_when: true
+
+  always:
+    - name: Stop the researcher CLI port-forward
+      ansible.builtin.shell: |
+        pid_file="{{ runai_cli_home }}/bin/port-forward.pid"
+        if [[ -f "$pid_file" ]]; then
+            kill "$(cat "$pid_file")" >/dev/null 2>&1 || true
+            rm -f "$pid_file"
+        fi
+        rm -f "{{ runai_cli_home }}/bin/port-forward.log"
+      args:
+        executable: /bin/bash
+      changed_when: false
+      failed_when: false
+
+- name: Report the researcher CLI location
+  ansible.builtin.debug:
+    msg: "Researcher CLI: {{ runai_cli_home }}/bin/runai"
+  when: not ansible_check_mode

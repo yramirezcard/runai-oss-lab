@@ -10,10 +10,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 @unittest.skipIf(os.geteuid() == 0, 'Preflight must run as a non-root learner')
 class PreflightTests(unittest.TestCase):
-    def run_preflight(self, *, cpus=24, free_gib=180, cgroup='cgroup2fs', sudo_rc=0):
+    def run_preflight(self, *, cpus=24, free_gib=180, cgroup='cgroup2fs', sudo_rc=0,
+                      gpu=True, module=True):
         with tempfile.TemporaryDirectory() as temp:
             bindir = Path(temp)
             probes = bindir / 'gpu-probes'
+            device = bindir / 'nvidia0'
+            version = bindir / 'nvidia-version'
+            if gpu:
+                device.touch()
+            if module:
+                version.write_text('NVRM version: NVIDIA UNIX Open Kernel Module  615.71.09\n')
             commands = {
                 'uname': 'case "$1" in -s) echo Linux;; -m) echo x86_64;; esac',
                 'id': 'echo ubuntu',
@@ -30,7 +37,8 @@ class PreflightTests(unittest.TestCase):
                 path = bindir / name
                 path.write_text('#!/bin/sh\n' + body + '\n')
                 path.chmod(0o755)
-            env = dict(os.environ, PATH=f'{bindir}:/usr/bin:/bin')
+            env = dict(os.environ, PATH=f'{bindir}:/usr/bin:/bin',
+                       NVIDIA_DEVICE=str(device), NVIDIA_DRIVER_VERSION_FILE=str(version))
             # Supply a supported OS without depending on the test runner's distro.
             wrapper = '''source() {
               if [[ $1 == /etc/os-release ]]; then ID=ubuntu; VERSION_ID=24.04;
@@ -45,10 +53,20 @@ class PreflightTests(unittest.TestCase):
             self.assertFalse(probes.exists(), 'Preflight probed an NVIDIA prerequisite')
             return result
 
-    def test_host_without_nvidia_software_passes(self):
+    def test_gpu_host_without_nvidia_userspace_passes(self):
         result = self.run_preflight()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('CPU-only hosts are supported', result.stdout)
+        self.assertIn('NVIDIA kernel module', result.stdout)
+
+    def test_host_without_a_gpu_is_rejected(self):
+        result = self.run_preflight(gpu=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('No NVIDIA GPU found', result.stderr)
+
+    def test_gpu_without_a_loaded_kernel_module_is_rejected(self):
+        result = self.run_preflight(module=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('kernel module is not loaded', result.stderr)
 
     def test_platform_cpu_minimum_is_still_enforced(self):
         result = self.run_preflight(cpus=8)

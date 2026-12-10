@@ -1,0 +1,87 @@
+---
+- name: Check whether GatewayClass kgateway is already Accepted
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - gatewayclass
+      - "{{ kgateway_class }}"
+      - -o
+      - jsonpath={.status.conditions[?(@.type=="Accepted")].status}
+  register: kgateway_accepted
+  failed_when: false
+  changed_when: false
+
+- name: Install Gateway API and KGateway
+  when: kgateway_accepted.stdout != "True"
+  block:
+    - name: Check required Gateway API v1 CRDs
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - get
+          - crd
+          - "{{ item }}.gateway.networking.k8s.io"
+          - -o
+          - jsonpath={.spec.versions[?(@.name=="v1")].served}
+      loop: "{{ gateway_api_resources }}"
+      register: gateway_api_crds
+      failed_when: false
+      changed_when: false
+
+    - name: Install Gateway API CRDs
+      ansible.builtin.command:
+        argv: [kubectl, apply, --server-side, -f, "{{ gateway_api_crds_url }}"]
+      when: gateway_api_crds.results | selectattr('stdout', 'ne', 'true') | list | length > 0
+
+    - name: Install the KGateway CRDs chart
+      ansible.builtin.command:
+        argv:
+          - helm
+          - upgrade
+          - -i
+          - --create-namespace
+          - --namespace
+          - "{{ kgateway_namespace }}"
+          - --version
+          - "{{ kgateway_version }}"
+          - kgateway-crds
+          - "{{ kgateway_crds_chart }}"
+      changed_when: true
+
+    - name: Install the KGateway controller
+      ansible.builtin.command:
+        argv:
+          - helm
+          - upgrade
+          - -i
+          - --namespace
+          - "{{ kgateway_namespace }}"
+          - --version
+          - "{{ kgateway_version }}"
+          - kgateway
+          - "{{ kgateway_chart }}"
+          - --wait
+          - --timeout
+          - 180s
+      changed_when: true
+
+    - name: Wait for GatewayClass kgateway to exist
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - wait
+          - --for=create
+          - "gatewayclass/{{ kgateway_class }}"
+          - --timeout=180s
+      changed_when: false
+
+    - name: Wait for GatewayClass kgateway to be Accepted
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - wait
+          - --for=condition=Accepted
+          - "gatewayclass/{{ kgateway_class }}"
+          - --timeout=180s
+      changed_when: false

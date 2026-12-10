@@ -1,0 +1,32 @@
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ runai_gateway_name }}
+  namespace: {{ runai_gateway_namespace }}
+spec:
+  gatewayClassName: {{ runai_gateway_class }}
+  listeners:
+    - name: https-cluster-domain
+      protocol: HTTPS
+      port: 443
+      hostname: "{{ runai_domain }}"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: {{ runai_domain_tls_secret }}
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: https-workloads
+      protocol: HTTPS
+      port: 443
+      hostname: "{{ runai_wildcard }}"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: {{ runai_wildcard_tls_secret }}
+      allowedRoutes:
+        namespaces:
+          from: All

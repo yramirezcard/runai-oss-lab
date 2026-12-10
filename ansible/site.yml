@@ -1,5 +1,5 @@
 ---
-- name: Prepare a personal Runai workshop VM
+- name: Prepare a personal Run:ai workshop VM
   hosts: local
   gather_facts: false
   vars:
@@ -19,17 +19,23 @@
           - helm_version | length > 0
           - yq_version | length > 0
           - fake_gpu_operator_version | length > 0
+          - training_operator_version | length > 0
           - node_major | length > 0
+          - nvidia_driver_version | length > 0
+          - gateway_api_version | length > 0
+          - kgateway_version | length > 0
         fail_msg: Run scripts/brev-setup.sh so the shared defaults and overrides are loaded.
       tags: [always]
   roles:
     - {role: 00-host, tags: [host]}
-    - {role: 01-k3s, tags: [cluster, k3s, k3d]}
-    - {role: 02-tooling, tags: [tooling, helm]}
-    - {role: 03-workspace, tags: [workspace]}
-    - {role: 04-platform, tags: [platform, networking]}
-    - {role: 06-fake-gpu-operator, tags: [simulation, fake-gpu-operator]}
-    - {role: 09-gpu-operator, tags: [gpu-operator]}
-    - {role: 07-workshop, tags: [workshop]}
-    - {role: 08-runai, tags: [runai]}
-    - {role: 10-workload-preload, tags: [workload-preload]}
+    - {role: 01-tooling, tags: [tooling]}
+    - {role: 02-workspace, tags: [workspace]}
+    - {role: 03-k3d, tags: [k3d]}
+    - {role: 04-node-labels, tags: [node-labels]}
+    - {role: 05-ingress-tls-dns, tags: [ingress-tls-dns]}
+    - {role: 06-fake-gpu-operator, tags: [fake-gpu-operator]}
+    - {role: 07-gpu-operator, tags: [gpu-operator]}
+    - {role: 08-workshop, tags: [workshop]}
+    - {role: 09-runai, tags: [runai]}
+    - {role: 10-runai-cli, tags: [runai-cli]}
+    - {role: 11-workload-preload, tags: [workload-preload]}

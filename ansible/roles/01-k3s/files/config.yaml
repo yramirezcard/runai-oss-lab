@@ -1,5 +1,0 @@
-disable:
-  - traefik
-# K3s starts with runc. This lab does not install an NVIDIA container runtime.
-kubelet-arg:
-  - max-pods=250

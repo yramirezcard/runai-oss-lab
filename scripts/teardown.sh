@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Remove the workshop cluster and the host state created by scripts/brev-setup.sh.
+# Remove what scripts/brev-setup.sh created on this VM.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -8,23 +8,30 @@ source "$root/scripts/lib/workshop.sh"
 
 assume_yes=false
 purge_workspace=false
+remove_all=false
 lab_ca="/usr/local/share/ca-certificates/runai-lab-local-ca.crt"
 hosts_marker="# runai-oss-lab:in-cluster-dns"
+state_dir="$LAB_STATE_DIR"
 
 usage() {
     cat <<EOF
-Usage: $0 [--yes] [--purge-workspace]
+Usage: $0 [--yes] [--purge-workspace | --all]
 
-Reset this VM so scripts/brev-setup.sh can provision it again.
-Stops the website, removes the lab DNS entry and CA trust, deletes the k3d
-cluster, uninstalls a leftover host K3s, and deletes the private kubeconfig
-and researcher CLI.
+Default: reset this VM so scripts/brev-setup.sh can provision it again.
+  Stops the website, deletes the k3d cluster (including the GPU Operator,
+  Run:ai, and every workload), removes the lab DNS entry and CA trust, and
+  deletes the private kubeconfig, researcher CLI, and saved admin login.
+  The learner workspace and the installed tools are kept.
 
-The learner workspace is kept so certificates and lesson copies can be reused.
---purge-workspace deletes ${LAB_CWD}.
-
+--purge-workspace   Also delete the learner workspace ${LAB_CWD}
+                    (certificates, installer, installer diagnostics).
+--all               Remove everything setup created: everything above, the
+                    workspace, the k3s and NVIDIA driver images, kubectl, k3d,
+                    Helm, yq, the NVIDIA userspace and the apt packages that
+                    setup installed (including Docker and Node.js when setup
+                    installed them), the NodeSource repository, the Docker
+                    runtime change, the website build, caches, and setup logs.
 --yes               Run without the confirmation prompt
---purge-workspace   Delete the learner workspace
 -h, --help          Show this help
 EOF
 }
@@ -33,6 +40,7 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --yes) assume_yes=true; shift ;;
         --purge-workspace) purge_workspace=true; shift ;;
+        --all) remove_all=true; purge_workspace=true; shift ;;
         -h|--help) usage; exit 0 ;;
         *) fail "Unknown option: $1" ;;
     esac
@@ -44,10 +52,12 @@ sudo -n true || fail 'Passwordless sudo is required.'
 if [[ $assume_yes != true ]]; then
     [[ -t 0 ]] || fail 'Re-run with --yes to reset this VM without a prompt.'
     cat <<EOF
-This removes the k3d cluster, any host K3s install, the runai-oss-workshop service,
-lab CA trust, the ${RUNAI_DOMAIN} hosts entry, ${LAB_KUBECONFIG}, and ${HOME}/.runai.
+This removes the k3d cluster, the runai-oss-workshop service, lab CA trust,
+the ${RUNAI_DOMAIN} hosts entry, ${LAB_KUBECONFIG}, and ${HOME}/.runai.
 EOF
-    if [[ $purge_workspace == true ]]; then
+    if [[ $remove_all == true ]]; then
+        printf 'It also removes the workspace %s and every tool, package, and image setup installed.\n' "$LAB_CWD"
+    elif [[ $purge_workspace == true ]]; then
         printf 'It also deletes the workspace %s.\n' "$LAB_CWD"
     else
         printf 'The workspace %s is kept.\n' "$LAB_CWD"
@@ -82,15 +92,30 @@ remove_shell_blocks() {
     done
 }
 
-remove_kubeconfigs() {
+remove_path() {
+    local path="$1"
+    [[ -e $path || -L $path ]] || return 0
+    rm -rf -- "$path"
+    printf 'Removed %s\n' "$path"
+}
+
+sudo_remove_path() {
+    local path="$1"
+    sudo test -e "$path" || sudo test -L "$path" || return 0
+    sudo rm -rf -- "$path"
+    printf 'Removed %s\n' "$path"
+}
+
+remove_learner_files() {
     local path seen="|"
     for path in "$HOME/.kube/k3s.yaml" "$LAB_KUBECONFIG"; do
-        [[ -n $path && -f $path ]] || continue
+        [[ -n $path ]] || continue
         [[ $seen == *"|$path|"* ]] && continue
         seen="${seen}${path}|"
-        rm -f -- "$path"
-        printf 'Removed %s\n' "$path"
+        remove_path "$path"
     done
+    remove_path "$HOME/.runai"
+    remove_path "$HOME/.runai-lab-login"
 }
 
 remove_hosts_entry() {
@@ -121,32 +146,7 @@ remove_hosts_entry() {
     printf 'Removed %s from /etc/hosts.\n' "$RUNAI_DOMAIN"
 }
 
-release_gpu_operator() {
-    # ClusterPolicy operands install the driver and device plugin on the host.
-    # Remove them while the API can still run their uninstall, then delete K3s.
-    if ! command -v kubectl >/dev/null 2>&1; then
-        printf 'kubectl is not installed; skipping GPU Operator cleanup.\n'
-        return 0
-    fi
-    if ! kubectl --request-timeout=5s get --raw=/readyz >/dev/null 2>&1; then
-        printf 'Kubernetes API is not reachable; skipping GPU Operator cleanup.\n'
-        return 0
-    fi
-    if kubectl get crd clusterpolicies.nvidia.com >/dev/null 2>&1; then
-        printf 'Removing ClusterPolicy so GPU Operator operands can leave the host.\n'
-        kubectl delete clusterpolicies.nvidia.com --all --wait=true --timeout=10m
-    fi
-    if command -v helm >/dev/null 2>&1 && helm status gpu-operator -n gpu-operator >/dev/null 2>&1; then
-        printf 'Uninstalling the gpu-operator Helm release.\n'
-        helm uninstall gpu-operator -n gpu-operator --wait --timeout 10m0s
-    fi
-    if kubectl get namespace gpu-operator >/dev/null 2>&1; then
-        kubectl delete namespace gpu-operator --wait=true --timeout=5m \
-            || printf 'WARNING: namespace gpu-operator is still present. K3s uninstall removes cluster state.\n'
-    fi
-}
-
-uninstall_k3d() {
+delete_k3d_cluster() {
     local k3d_bin listing cluster_name
     cluster_name="${K3D_CLUSTER_NAME:-runai-oss-lab}"
     k3d_bin="$(command -v k3d || true)"
@@ -164,22 +164,21 @@ uninstall_k3d() {
     else
         printf 'k3d cluster %s is not present.\n' "$cluster_name"
     fi
-    if [[ -d $HOME/.config/k3d ]]; then
-        rm -rf -- "$HOME/.config/k3d"
-        printf 'Removed %s\n' "$HOME/.config/k3d"
-    fi
+    remove_path "$HOME/.config/k3d"
+    sudo_remove_path "$state_dir/k3d-entrypoints"
 }
 
-uninstall_k3s() {
+# Older versions of this lab ran K3s directly on the host. 03-k3d refuses to
+# start while it is still installed.
+uninstall_host_k3s() {
     if [[ -x /usr/local/bin/k3s-uninstall.sh ]]; then
-        printf 'Uninstalling K3s.\n'
+        printf 'Uninstalling a leftover host K3s.\n'
         sudo /usr/local/bin/k3s-uninstall.sh
         return 0
     fi
     if [[ -e /usr/local/bin/k3s || -d /etc/rancher/k3s || -e /usr/local/bin/k3s-agent-uninstall.sh ]]; then
-        fail 'K3s files remain, but /usr/local/bin/k3s-uninstall.sh is missing.'
+        fail 'Host K3s files remain, but /usr/local/bin/k3s-uninstall.sh is missing.'
     fi
-    printf 'K3s is not installed.\n'
 }
 
 stop_website() {
@@ -208,32 +207,114 @@ purge_learner_workspace() {
         || fail "Refusing to delete LAB_CWD=${LAB_CWD:-<empty>}"
     [[ $LAB_CWD != "$root" && $LAB_CWD != "$root"/* ]] \
         || fail "Refusing to delete the workshop checkout at $LAB_CWD"
-    if [[ -e $LAB_CWD ]]; then
-        rm -rf -- "$LAB_CWD"
-        printf 'Removed workspace %s\n' "$LAB_CWD"
+    remove_path "$LAB_CWD"
+}
+
+setup_installed_package() {
+    sudo test -f "$state_dir/apt-packages" && sudo grep -qx "$1" "$state_dir/apt-packages"
+}
+
+remove_container_images() {
+    local images
+    command -v docker >/dev/null 2>&1 || return 0
+    setup_installed_package docker.io && return 0
+    images="$(sudo docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null \
+        | grep -E '^(rancher/k3s|ghcr\.io/k3d-io/[^:]+|nvcr\.io/nvidia/driver):' || true)"
+    [[ -n $images ]] || return 0
+    printf 'Removing container images pulled by setup.\n'
+    # shellcheck disable=SC2086
+    sudo docker image rm $images >/dev/null || printf 'WARNING: some images are still in use.\n'
+}
+
+restore_docker_runtime() {
+    setup_installed_package docker.io && return 0
+    if sudo test -f "$state_dir/docker-daemon.json.orig"; then
+        sudo install -m 644 "$state_dir/docker-daemon.json.orig" /etc/docker/daemon.json
+    elif sudo test -f "$state_dir/docker-daemon.json.absent"; then
+        sudo rm -f /etc/docker/daemon.json
+    else
+        return 0
     fi
+    sudo systemctl restart docker
+    printf 'Restored the original Docker daemon configuration.\n'
+}
+
+remove_tools() {
+    local tool
+    if command -v helm >/dev/null 2>&1; then
+        helm repo remove nvidia >/dev/null 2>&1 && printf 'Removed the nvidia Helm repository.\n' || true
+    fi
+    for tool in kubectl k3d helm yq; do
+        sudo_remove_path "/usr/local/bin/$tool"
+    done
+}
+
+uninstall_nvidia_userspace() {
+    sudo test -f "$state_dir/nvidia-userspace" || return 0
+    if command -v nvidia-installer >/dev/null 2>&1; then
+        printf 'Uninstalling the NVIDIA userspace that setup installed.\n'
+        sudo nvidia-installer --uninstall --silent
+    fi
+}
+
+purge_apt_packages() {
+    local packages=()
+    if sudo test -f "$state_dir/apt-packages"; then
+        mapfile -t packages < <(sudo sort -u "$state_dir/apt-packages")
+    fi
+    if (( ${#packages[@]} > 0 )); then
+        printf 'Purging packages that setup installed: %s\n' "${packages[*]}"
+        sudo env DEBIAN_FRONTEND=noninteractive apt-get purge -y "${packages[@]}"
+        sudo env DEBIAN_FRONTEND=noninteractive apt-get autoremove -y
+    fi
+    if setup_installed_package docker.io; then
+        sudo_remove_path /var/lib/docker
+        sudo_remove_path /etc/docker
+    fi
+    if sudo test -f "$state_dir/nodesource-repo"; then
+        sudo rm -f /etc/apt/sources.list.d/nodesource.list /etc/apt/sources.list.d/nodesource.sources \
+            /etc/apt/keyrings/nodesource.gpg /etc/apt/preferences.d/nodejs /etc/apt/preferences.d/nsolid
+        printf 'Removed the NodeSource repository.\n'
+        sudo apt-get update >/dev/null
+    fi
+}
+
+remove_build_and_caches() {
+    remove_path "$root/web/node_modules"
+    remove_path "$root/web/.next"
+    remove_path "$root/scripts/logs"
+    remove_path "$HOME/.ansible"
+    remove_path "$HOME/.npm"
+    remove_path "$HOME/.cache/helm"
+    remove_path "$HOME/setup.log"
 }
 
 {
     printf 'Teardown started at %s\n' "$(date -Is)"
     stop_website
-    release_gpu_operator
-    uninstall_k3d
-    uninstall_k3s
-    remove_kubeconfigs
+    delete_k3d_cluster
+    uninstall_host_k3s
+    remove_learner_files
     remove_shell_blocks
-    if [[ -d $HOME/.runai ]]; then
-        rm -rf -- "$HOME/.runai"
-        printf 'Removed %s\n' "$HOME/.runai"
-    fi
     remove_hosts_entry
     remove_lab_ca
-    sudo rm -f /var/tmp/runai-k3s-install.sh /var/tmp/runai-nodesource.sh
     if [[ $purge_workspace == true ]]; then
         purge_learner_workspace
     else
         printf 'Kept workspace %s\n' "$LAB_CWD"
     fi
-    printf 'Teardown completed. Docker, k3d, Node.js, Helm, yq, and the apt packages from setup remain installed.\n'
+    if [[ $remove_all == true ]]; then
+        remove_container_images
+        restore_docker_runtime
+        remove_tools
+        uninstall_nvidia_userspace
+        purge_apt_packages
+        remove_build_and_caches
+        sudo_remove_path "$state_dir"
+        printf 'Teardown completed. Everything setup installed has been removed.\n'
+    else
+        printf 'Teardown completed. Docker, k3d, kubectl, Helm, yq, Node.js, and the setup packages remain installed.\n'
+        printf 'Use --all to remove them too.\n'
+    fi
     printf 'Run %s/scripts/brev-setup.sh to provision again.\n' "$root"
 } 2>&1 | tee -a "$HOME/teardown.log"

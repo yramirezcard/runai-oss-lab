@@ -1,0 +1,60 @@
+---
+# Lab CA, Gateway API/KGateway, the Run:ai Gateway, and DNS for RUNAI_DOMAIN.
+- name: Prepare ingress, TLS, and DNS
+  when: not ansible_check_mode
+  block:
+    - name: Issue the lab CA and leaf certificates
+      ansible.builtin.include_tasks: certificates.yml
+
+    - name: Trust the lab CA on the VM
+      become: true
+      ansible.builtin.copy:
+        src: "{{ lab_ca_cert }}"
+        dest: /usr/local/share/ca-certificates/runai-lab-local-ca.crt
+        remote_src: true
+        mode: "0644"
+      register: lab_ca
+
+    - name: Refresh the system CA bundle
+      become: true
+      ansible.builtin.command:
+        argv: [update-ca-certificates]
+      when: lab_ca is changed
+
+    - name: Install the Gateway API CRDs and KGateway
+      ansible.builtin.include_tasks: kgateway.yml
+
+    - name: Create the Run:ai Gateway and TLS secrets
+      ansible.builtin.include_tasks: gateway.yml
+
+    - name: Publish the Run:ai domain on this VM and in CoreDNS
+      ansible.builtin.include_tasks: dns.yml
+
+    - name: Verify the Gateway host listener with the intended TLS hostname
+      ansible.builtin.command:
+        # The DNS tasks map the hostname to the Gateway's published node address.
+        # ServiceLB's host listener is not necessarily reachable on loopback.
+        argv:
+          - curl
+          - --silent
+          - --show-error
+          - --connect-timeout
+          - "5"
+          - --max-time
+          - "15"
+          - --noproxy
+          - "*"
+          - --cacert
+          - "{{ lab_ca_cert }}"
+          - -o
+          - /dev/null
+          - -w
+          - "%{http_code}"
+          - "https://{{ runai_domain }}/"
+      register: gateway_http
+      changed_when: false
+      # An unmatched route before Run:ai is installed legitimately returns 404.
+      failed_when: >-
+        gateway_http.rc != 0 or
+        (gateway_http.stdout | int) < 200 or
+        ((gateway_http.stdout | int) >= 400 and (gateway_http.stdout | int) != 404)

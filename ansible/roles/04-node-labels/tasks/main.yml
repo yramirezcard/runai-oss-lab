@@ -1,0 +1,66 @@
+---
+# 03-k3d sets the registration labels. This role adds the labels kubelet may
+# not set on itself (node-role.kubernetes.io/*) and the feature labels that
+# Node Feature Discovery would publish on a real host.
+- name: Label the control-plane node for platform services and ServiceLB
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - label
+      - node
+      - "{{ k3d_server_node }}"
+      - workshop.runai.dev/compute=cpu
+      - node-role.kubernetes.io/runai-system=true
+      - svccontroller.k3s.cattle.io/enablelb=true
+      - run.ai/simulated-gpu-node-pool=lab
+      - nvidia.com/gpu.deploy.operands=false
+      - nvidia.com/gpu.present=true
+      - feature.node.kubernetes.io/pci-10de.present=true
+      - feature.node.kubernetes.io/system-os_release.ID=ubuntu
+      - feature.node.kubernetes.io/system-os_release.VERSION_ID=22.04
+      - --overwrite
+  register: control_plane_label
+  changed_when: "'not labeled' not in control_plane_label.stdout"
+
+- name: Label the three CPU workers
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - label
+      - node
+      - "{{ item }}"
+      - workshop.runai.dev/compute=cpu
+      - nvidia.com/gpu.present=true
+      - feature.node.kubernetes.io/pci-10de.present=true
+      - svccontroller.k3s.cattle.io/enablelb=false
+      - run.ai/simulated-gpu-node-pool=lab
+      - nvidia.com/gpu.deploy.operands=false
+      - feature.node.kubernetes.io/system-os_release.ID=ubuntu
+      - feature.node.kubernetes.io/system-os_release.VERSION_ID=22.04
+      - --overwrite
+  loop: "{{ k3d_worker_nodes }}"
+  register: worker_label
+  changed_when: "'not labeled' not in worker_label.stdout"
+
+- name: Keep the NVIDIA GPU Operator off the CPU nodes
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - label
+      - node
+      - "{{ item }}"
+      - nvidia.com/gpu.deploy.device-plugin-
+      - nvidia.com/gpu.deploy.dcgm-exporter-
+      - nvidia.com/gpu.deploy.dcgm-
+      - nvidia.com/gpu.deploy.container-toolkit-
+      - nvidia.com/gpu.deploy.driver-
+      - nvidia.com/gpu.deploy.gpu-feature-discovery-
+      - nvidia.com/gpu.deploy.operator-validator-
+      - nvidia.com/gpu.deploy.node-status-exporter-
+      - nvidia.com/gpu.deploy.client-
+      - nvidia.com/gpu.deploy.mig-manager-
+      - nvidia.com/gpu.deploy.dra-plugin-gpu-
+      - nvidia.com/gpu.deploy.compute-domain-dra-plugin-
+  loop: "{{ [k3d_server_node] + k3d_worker_nodes }}"
+  register: gpu_operand_labels
+  changed_when: "'not labeled' not in gpu_operand_labels.stdout"

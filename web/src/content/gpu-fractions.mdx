@@ -1,5 +1,5 @@
-<Callout type="warn" title="Real GPU required for the hands-on">
-Use the lab's physical GPU node for this section. The CPU nodes advertise fake GPUs, so they cannot run CUDA, enforce GPU memory limits, or produce real GPU usage measurements. On CPU-only VMs, read the explanations and inspect the API and the controller, but skip the real device, daemon, CUDA, and memory enforcement checks. GPU Operator installs the GPU stack after setup, so host `nvidia-smi` is not required.
+<Callout type="warn" title="The hands-on runs on the real GPU">
+Use the lab's physical GPU node, `lab-gpu-1`, for this section. The CPU nodes advertise fake GPUs, so they cannot run CUDA, enforce GPU memory limits, or produce real GPU usage measurements.
 </Callout>
 
 A terminal session, a model kept warm for fast responses, and a small inference service may each need only part of a GPU's memory. Giving each of these workloads a whole GPU leaves memory idle.

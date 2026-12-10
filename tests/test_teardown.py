@@ -23,6 +23,7 @@ class TeardownTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn('--purge-workspace', result.stdout)
+        self.assertIn('--all', result.stdout)
         self.assertEqual(_sha256(Path('/etc/hosts')), before)
 
     def test_prompt_is_required_without_a_terminal(self):
@@ -32,7 +33,7 @@ class TeardownTests(unittest.TestCase):
         )
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('--yes', result.stderr)
-        self.assertNotIn('Uninstalling K3s', result.stdout)
+        self.assertNotIn('Deleting k3d cluster', result.stdout)
 
     def test_yes_uses_sudo_for_privileged_cleanup_and_keeps_the_workspace(self):
         hosts = Path('/etc/hosts')
@@ -83,6 +84,7 @@ class TeardownTests(unittest.TestCase):
             if unit.exists():
                 self.assertIn('runai-oss-workshop.service', sudo_calls)
             self.assertIn('Kept workspace', result.stdout)
+            self.assertIn('Use --all to remove them too', result.stdout)
             self.assertIn('keep-this', (home / '.bashrc').read_text())
             self.assertNotIn('BEGIN Runai workshop kubeconfig', (home / '.bashrc').read_text())
             self.assertTrue((home / 'runai-oss-labs').is_dir())

@@ -1,0 +1,61 @@
+---
+- name: Stat the lab CA certificate
+  ansible.builtin.stat:
+    path: "{{ lab_ca_cert }}"
+  register: lab_ca_stat
+
+- name: Check whether the lab CA is still valid
+  ansible.builtin.command:
+    argv: [openssl, x509, -in, "{{ lab_ca_cert }}", -noout, -checkend, "0"]
+  register: lab_ca_valid
+  failed_when: false
+  changed_when: false
+  when: lab_ca_stat.stat.exists
+
+- name: Generate the lab CA
+  when: not lab_ca_stat.stat.exists or lab_ca_valid.rc | default(1) != 0
+  block:
+    - name: Generate the lab CA key
+      ansible.builtin.command:
+        argv: [openssl, genrsa, -out, "{{ lab_ca_key }}", "4096"]
+
+    - name: Generate the lab CA certificate
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - req
+          - -x509
+          - -new
+          - -nodes
+          - -key
+          - "{{ lab_ca_key }}"
+          - -sha256
+          - -days
+          - "825"
+          - -out
+          - "{{ lab_ca_cert }}"
+          - -subj
+          - /CN=runai-lab-local-ca
+
+- name: Restrict the lab CA key
+  ansible.builtin.file:
+    path: "{{ lab_ca_key }}"
+    mode: "0600"
+
+- name: Issue the control-plane certificate
+  ansible.builtin.include_tasks: issue-leaf.yml
+  vars:
+    leaf_cert: "{{ lab_cp_cert }}"
+    leaf_key: "{{ lab_cp_key }}"
+    leaf_cn: "{{ runai_domain }}"
+    leaf_sans: ["{{ runai_domain }}"]
+
+- name: Issue the cluster certificate
+  ansible.builtin.include_tasks: issue-leaf.yml
+  vars:
+    leaf_cert: "{{ lab_cluster_cert }}"
+    leaf_key: "{{ lab_cluster_key }}"
+    leaf_cn: "{{ runai_domain }}"
+    leaf_sans:
+      - "{{ runai_domain }}"
+      - "{{ runai_wildcard }}"

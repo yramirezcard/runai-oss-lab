@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 SPEC = importlib.util.spec_from_file_location(
-    "preload_workloads", ROOT / "scripts/preload-workloads.py"
+    "preload_workloads", ROOT / "ansible/roles/11-workload-preload/files/preload-workloads.py"
 )
 preload = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(preload)
@@ -178,7 +178,7 @@ class PreloadSpecTests(unittest.TestCase):
 
     def test_site_runs_preload_after_the_platform_install(self):
         text = (ROOT / "ansible/site.yml").read_text()
-        self.assertLess(text.index("08-runai"), text.index("10-workload-preload"))
-        role = (ROOT / "ansible/roles/10-workload-preload/tasks/main.yml").read_text()
-        self.assertIn("scripts/preload-workloads.py", role)
+        self.assertLess(text.index("09-runai"), text.index("11-workload-preload"))
+        role = (ROOT / "ansible/roles/11-workload-preload/tasks/main.yml").read_text()
+        self.assertIn("files/preload-workloads.py", role)
         self.assertIn("not ansible_check_mode", role)

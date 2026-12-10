@@ -8,8 +8,10 @@ source /etc/os-release
 [[ $(nproc) -ge 24 ]] || fail 'At least 24 vCPU required; 32 recommended.'
 [[ $(awk '/MemTotal/{print int($2/1024/1024)}' /proc/meminfo) -ge 60 ]] || fail 'At least 64 GB physical RAM required.'
 [[ $(df -Pk "$HOME" | awk 'NR==2{print int($4/1024/1024)}') -ge 180 ]] || fail 'At least 180 GiB free disk required; provision a 250 GB disk or larger.'
-# This lab does not install the NVIDIA GPU Operator. Simulated capacity comes
-# from fake-gpu-operator on the k3d workers. CPU-only hosts need no NVIDIA utilities.
-printf 'GPU checks deferred: CPU-only hosts are supported; fake-gpu-operator advertises simulated GPUs.\n'
+# The lab always includes one physical GPU node. Setup installs the matching
+# userspace, so only the device and its loaded kernel module are required here.
+[[ -e ${NVIDIA_DEVICE:-/dev/nvidia0} ]] || fail 'No NVIDIA GPU found (/dev/nvidia0 is missing). Provision a VM with one NVIDIA GPU.'
+[[ -r ${NVIDIA_DRIVER_VERSION_FILE:-/proc/driver/nvidia/version} ]] || fail 'The NVIDIA kernel module is not loaded. Provision a GPU VM image that ships the NVIDIA driver.'
+printf 'NVIDIA kernel module: %s\n' "$(awk 'NR==1' "${NVIDIA_DRIVER_VERSION_FILE:-/proc/driver/nvidia/version}")"
 [[ $(stat -fc %T /sys/fs/cgroup) == cgroup2fs ]] || fail 'This workshop requires cgroup v2.'
 sudo -n true

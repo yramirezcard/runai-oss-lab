@@ -206,10 +206,10 @@ deployment "jobset-controller-manager" successfully rolled out
 
 A Kubernetes Karta and a Run:ai workload type are different parts of the integration. Register the type through **POST /api/v1/workload-types** so that the platform stores its metadata and a Karta for each supported version.
 
-The lab provides **jobset-workload-type.json**. Its `categoryId` and `priorityId` come from a sample organization and are not this cluster's IDs.
+The lab provides **scripts/jobset-workload-type.json**. Its `categoryId` and `priorityId` come from a sample organization and are not this cluster's IDs.
 
 ```bash shell="Workload type file"
-cat jobset-workload-type.json
+cat scripts/jobset-workload-type.json
 ```
 
 <ExpectedOutput>
@@ -249,13 +249,13 @@ cat scripts/register-jobset.sh
 <ExpectedOutput>
 
 ```output
-#!/bin/bash
+#!/usr/bin/env bash
 # Register JobSet with this lab's Run:ai control plane.
 # The sample category and priority IDs in jobset-workload-type.json are
 # replaced with this cluster's Train category and low priority.
 set -euo pipefail
 
-spec="$(cd "$(dirname "$0")/.." && pwd)/jobset-workload-type.json"
+spec="$(cd "$(dirname "$0")" && pwd)/jobset-workload-type.json"
 login_file="${HOME}/.runai-lab-login"
 ...
 runai workload-type describe JobSet

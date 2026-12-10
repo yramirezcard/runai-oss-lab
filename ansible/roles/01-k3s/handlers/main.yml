@@ -1,4 +1,0 @@
----
-- name: Restart workshop K3s
-  ansible.builtin.debug:
-    msg: The workshop cluster is k3d. Node processes stay inside their containers.
