@@ -394,7 +394,7 @@ The `gpu-fraction` annotation belongs on each **Pod template**. It requests a po
 
 </Lane>
 
-### Step 4: explore the workload's hierarchy — Workload Map
+### Step 4: explore the workload's hierarchy (Workload Map)
 
 <Lane where="ui">
 
@@ -411,38 +411,20 @@ The Karta from Step 2 tells Run:ai how to read the JobSet's structure, desired c
 
 </Lane>
 
-### Step 5: follow scheduling and placement — KAI Scheduler
+### Step 5: follow pods' placement (KAI Scheduler) and inspect fractional allocation (GPU Fractioning Operator)
 
 <Lane where="ui">
 
 1. In the workload details, open **Event history**. Read the sequence of lifecycle events and any scheduling messages.
 2. Open **Pods**. For each Pod, read **Status**, **Node**, and **Node pool**. Both must use the real GPU node selected by the manifest.
-3. Compare the workload's **Priority** and **Preemptibility** with the defaults you recorded during submission.
-4. Return to **Organization → Projects**, open the same node pool allocation details, and compare **Allocated GPUs** with your starting observation. With both Pods allocated and no other allocation changes, the sample contributes 0.5 GPU-equivalents.
-5. Return to the sample's details for the remaining observations.
+3. In **Pods**, compare each Pod's **GPU memory allocation** with its 0.25 request. The displayed unit may be a portion or an absolute memory amount; each request represents one quarter of the selected device's memory.
+4. Return to **Workloads manager**, and compare **Allocated GPUs**. With both Pods allocated and no other allocation changes, the sample contributes 0.5 GPU-equivalents.
+
 
 <Callout type="observe">
-KAI Scheduler uses the queue entitlement, scheduling-group constraints, priority, and node fit to decide placement. Run:ai exposes the outcome as workload events, Pod placement, and allocation accounting. The UI does not require you to edit a Queue or a PodGroup.
+- KAI Scheduler uses the queue entitlement, scheduling-group constraints, priority, and node fit to decide placement. Run:ai exposes the outcome as workload events, Pod placement, and allocation accounting. The UI does not require you to edit a Queue or a PodGroup.
+- GPU Fractioning Operator applies the memory boundary on the supported real node. Run:ai connects the request, the live allocation, and the measurements in one workload view.
 </Callout>
-
-If the workload remains **Pending** after about two minutes, inspect its events and the project's capacity. Check the node's free fractional capacity, the project's entitlement in that node pool, and any applicable constraints.
-
-</Lane>
-
-### Step 6: inspect fractional allocation — GPU Fractioning Operator
-
-<Lane where="ui">
-
-1. In **Pods**, compare each Pod's **GPU memory allocation** with its 0.25 request. The displayed unit may be a portion or an absolute memory amount; each request represents one quarter of the selected device's memory.
-2. In **Structure**, select the leader or worker Job element and open **YAML**. Locate `gpu-fraction: "0.25"` under `spec.template.metadata.annotations`. Compare this live Job template with the template submitted inside the JobSet.
-3. Open **Metrics → Resource utilization**. Select a recent time range covering the sample and inspect **GPU utilization** and **GPU memory utilization**. Allow time for metrics collection; an empty chart is not a zero measurement.
-4. Open **Logs** and select each Pod and its container. Look for **Leader container started** and **Worker container started** while the containers are running.
-
-<Callout type="observe">
-KAI selects the device and the fractional allocation, and GPU Fractioning Operator applies the memory boundary on the supported real node. Run:ai connects the request, the live allocation, and the measurements in one workload view. This sample mostly sleeps, so low GPU utilization is expected even while memory capacity is allocated.
-</Callout>
-
-The allocation and YAML views show configuration and accounting. They do not prove that an excessive CUDA allocation would be denied. The log messages show that these containers executed on the real node; they do not demonstrate GPU computation. Use the GPU Fractioning lesson's runtime checks to investigate enforcement separately.
 
 </Lane>
 
@@ -493,7 +475,7 @@ The UI's **Structure** and **YAML** views remain the focus for tracing this supp
 
 </Lane>
 
-### Step 7: release the sample's resources
+### Step 6: release the sample's resources
 
 <Lane where="ui">
 
@@ -502,9 +484,10 @@ The UI's **Structure** and **YAML** views remain the focus for tracing this supp
 3. Refresh until the sample's Pods are no longer running. Recheck the project's node pool allocation: the sample's fractional allocation should be released.
 4. Select **module-ui-tour**, click **DELETE**, and confirm deletion. The record moves to **Deleted workloads**; this does not mean its Pods are still running.
 
-If the Job deadline has already expired, the workload may be failed and its resources already released. Delete its record to finish cleanup. To repeat the walkthrough, submit the manifest again after removing the previous sample. Preserve the project, its quotas, the JobSet controller, and the registered Karta for later exploration.
 
 </Lane>
+
+## What Just Happened?
 
 You have followed one workload through **KRM's project entitlement → Workload Map's structural view → KAI's placement decisions → GPU Fractioning Operator's memory allocation**, using Run:ai's UI to connect the objects and observations.
 

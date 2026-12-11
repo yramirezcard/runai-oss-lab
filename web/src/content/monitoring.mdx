@@ -109,16 +109,3 @@ lab-worker-3        Ready    fake-gpu    NVIDIA-H100-80GB-HBM3   8             6
 In this mixed lab, use the physical NVIDIA GPU row when you talk about physical utilization. Allocations on the CPU nodes use fake GPU capacity, and they do not establish GPU work or throughput.
 
 </Lane>
-
-<Lane where="ui">
-
-1. Open **Analytics → Reports**. If the page is missing, record that S3 report storage is not configured. The runai CLI lane above is a local activity log, separate from these reports.
-2. When a report is listed, read its collection period, type, creator, and status. Status moves through **Pending**, **Processing**, **Ready**, and **Failed**.
-3. If one report you may access is **Ready**, select that single row and click **DOWNLOAD CSV**. Compare its project or department segmentation with the organization you inspected earlier. Download applies to one report at a time.
-4. To see how a report is defined, open **+ NEW REPORT**. Read the name, the optional description, the collection period (start date and end date), the project or department filter, and **Segment by**. Cancel the form after reading it.
-
-Report rows are visible to the user who created them. An identity that can view projects across the tenant can also see the tenant's reports. With no historical samples, a new report has no consumption to show yet.
-
-</Lane>
-
-[Reports](https://docs.nvidia.com/run-ai/self-hosted/documentation/platform-management/monitor-performance/reports) · [runai report](https://docs.nvidia.com/run-ai/self-hosted/reference/cli/runai/report/runai-report) · [runai report metrics](https://docs.nvidia.com/run-ai/self-hosted/reference/cli/runai/report/runai-report-metrics)
