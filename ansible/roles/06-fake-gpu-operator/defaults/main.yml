@@ -1,0 +1,6 @@
+---
+# Must match topology.nodePools.lab in files/values.yaml.
+fake_gpu_count: "8"
+fake_gpu_product: NVIDIA-H100-80GB-HBM3
+fake_gpu_memory: "81920"
+fake_gpu_node_pool: lab

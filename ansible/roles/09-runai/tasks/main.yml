@@ -1,0 +1,162 @@
+---
+- name: Stage the matching Run:ai installer
+  ansible.builtin.include_tasks: stage-installer.yml
+
+- name: Inspect the staged installer and repository configuration
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ runai_installer_path }}"
+    - "{{ repo_root }}/config.yaml"
+    - "{{ lab_kubeconfig }}"
+  register: runai_install_inputs
+
+- name: Require installation prerequisites from the full bootstrap
+  ansible.builtin.assert:
+    that:
+      - runai_install_inputs.results | map(attribute='stat.exists') | min
+      - runai_install_inputs.results[0].stat.executable | default(false)
+    fail_msg: Run the full bootstrap first to prepare the installer, repository configuration, certificates, Gateway, and kubeconfig.
+
+- name: Create a private directory for installer diagnostics
+  ansible.builtin.file:
+    path: "{{ runai_install_log_dir }}"
+    state: directory
+    mode: "0700"
+
+# Re-run the installer's reconciliation on setup reruns; a marker file would
+# conceal failed/deleted releases or later changes to the source configuration.
+- name: Install the Run:ai platform from the repository configuration
+  block:
+    - name: Run the Run:ai installer non-interactively
+      ansible.builtin.command:
+        argv:
+          - "{{ runai_installer_path }}"
+          - install
+          - --config
+          - "{{ repo_root }}/config.yaml"
+          - --kubeconfig
+          - "{{ lab_kubeconfig }}"
+          - --yes
+          - --step-timeout
+          - "{{ runai_step_timeout }}"
+          - --execution-timeout
+          - "{{ runai_execution_timeout }}"
+          - --logs-dir
+          - "{{ runai_install_log_dir }}"
+          - --events-file
+          - "{{ runai_install_log_dir }}/events.ndjson"
+          - --status-file
+          - "{{ runai_install_log_dir }}/status.json"
+        # Certificate paths in config.yaml refer to files prepared here.
+        chdir: "{{ lab_workspace }}"
+      async: "{{ runai_install_async_timeout }}"
+      poll: "{{ runai_install_poll_interval }}"
+      register: runai_install_result
+      # Installation can briefly interrupt the local API. Retry those
+      # transport failures; report other failures at once.
+      until: >-
+        (runai_install_result.rc | default(1)) == 0 or
+        not ((runai_install_result.stderr | default('')) is search('connect: connection refused|connection reset by peer|unexpected EOF'))
+      retries: "{{ runai_install_retry_count }}"
+      delay: "{{ runai_install_retry_delay }}"
+      changed_when: true
+      when: not ansible_check_mode
+  rescue:
+    - name: Report an unsuccessful platform installation
+      ansible.builtin.fail:
+        msg: "Run:ai installation failed. Inspect {{ runai_install_log_dir }} and the failed installer task above. Correct the cause, then rerun scripts/brev-setup.sh --tags runai."
+  always:
+    # The pinned installer emits run_completed even when --status-file does not
+    # produce a file. Persist that authoritative summary with native Ansible.
+    - name: Read the installer event stream
+      ansible.builtin.slurp:
+        src: "{{ runai_install_log_dir }}/events.ndjson"
+      register: runai_installer_events
+      failed_when: false
+      when: not ansible_check_mode
+
+    - name: Save the final installer summary
+      ansible.builtin.copy:
+        content: >-
+          {{ ((runai_installer_events.content | b64decode).splitlines()
+              | reject('equalto', '') | map('from_json')
+              | selectattr('kind', 'defined')
+              | selectattr('kind', 'equalto', 'run_completed')
+              | map(attribute='run') | list | last | default({})) | to_nice_json }}
+        dest: "{{ runai_install_log_dir }}/status.json"
+        mode: "0600"
+      when:
+        - not ansible_check_mode
+        - runai_installer_events.content is defined
+
+- name: Allow WebSocket upgrades on the Run:ai gateway
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - --kubeconfig
+      - "{{ lab_kubeconfig }}"
+      - apply
+      - -f
+      - "{{ role_path }}/files/gateway-websocket.yaml"
+  changed_when: true
+  when: not ansible_check_mode
+
+# kai-config exists only after installation. 06-fake-gpu-operator already
+# stripped run.ai/fake.gpu so the binder should not start in fake mode.
+- name: Use real GPU reservation on the physical node
+  ansible.builtin.command:
+    argv:
+      - python3
+      - "{{ role_path }}/files/configure-gpu-reservation.py"
+      - --kubeconfig
+      - "{{ lab_kubeconfig }}"
+  register: gpu_reservation
+  changed_when: "'status=changed' in gpu_reservation.stdout"
+  when: not ansible_check_mode
+
+# Second run; 06-fake-gpu-operator marks the nodes before the capacity check.
+# The installer can clear gpu-fractioning.nvidia.com/Ready, so this restores it.
+- name: Mark fake GPU nodes ready for Run:ai fraction checks
+  ansible.builtin.command:
+    argv:
+      - python3
+      - "{{ role_path }}/../06-fake-gpu-operator/files/mark-fake-gpu-nodes.py"
+      - --kubeconfig
+      - "{{ lab_kubeconfig }}"
+  register: fake_gpu_ready
+  changed_when: "'status=changed' in fake_gpu_ready.stdout"
+  when: not ansible_check_mode
+
+- name: Install the Kubeflow Training Operator
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - --kubeconfig
+      - "{{ lab_kubeconfig }}"
+      - apply
+      - --server-side
+      - -k
+      - "github.com/kubeflow/training-operator.git/manifests/overlays/standalone?ref={{ training_operator_version }}"
+  changed_when: true
+  when: not ansible_check_mode
+
+- name: Wait for the Kubeflow Training Operator
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - --kubeconfig
+      - "{{ lab_kubeconfig }}"
+      - -n
+      - kubeflow
+      - rollout
+      - status
+      - deployment/training-operator
+      - --timeout=300s
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Report platform installation completion
+  ansible.builtin.debug:
+    msg: "Run:ai installation completed. Installer diagnostics: {{ runai_install_log_dir }}."
+  when: not ansible_check_mode

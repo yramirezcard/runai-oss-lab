@@ -1,0 +1,9 @@
+[ -f "$HOME/.bashrc" ] && source "$HOME/.bashrc"
+export KUBECONFIG="$LAB_KUBECONFIG"
+export PS1='\[\e[32m\]runai-lab\[\e[0m\]:\w\$ '
+cd "$LAB_CWD"
+if [ -f "$LAB_CWD/.workshop-repo" ]; then
+    printf '\nProvisioned Run:ai lab · workspace: %s\n' "$LAB_CWD"
+else
+    printf '\nLOCAL PREVIEW · shell on this computer · Kubernetes is not provisioned.\nWorkspace: %s\n' "$LAB_CWD"
+fi

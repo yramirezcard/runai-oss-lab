@@ -1,0 +1,87 @@
+install:
+  mode: full_installation
+  connectivity: connected
+registry:
+  type: ngc # Community distribution; no support-entitled registry credentials.
+controlPlane:
+  enabled: true
+  domain: runai.brev.cloud
+  tls:
+    certPath: cp-cert.pem
+    keyPath: cp-key.pem
+    caChainPath: ca.crt
+
+  version: "3.0.26" # Workshop pin
+  customHelmValues:
+    # Keep platform components on the CPU nodes and off the GPU node.
+    "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].key": workshop.runai.dev/compute
+    "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].operator": In
+    "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values[0]": cpu
+    supportEntitled: false # Support-Entitled Release only
+    telemetryService.enabled: false # Support-Entitled Release only
+
+cluster:
+  enabled: true
+  name: runai-oss-lab
+  workloadRouting: host # Default; determines the certificate cluster.tls needs
+  tls:
+    certPath: cluster-cert.pem
+    keyPath: cluster-key.pem
+    caChainPath: ca.crt
+
+  inference:
+    wildcardDomain: "*.runai.brev.cloud" # Required when features.knative.mode is install
+  version: "3.0.26" # Workshop pin
+  customHelmValues:
+    "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].key": workshop.runai.dev/compute
+    "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].operator": In
+    "global.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms[0].matchExpressions[0].values[0]": cpu
+    # K3s CRI socket used by fractiond for retroactive enforcement.
+    kai-resource-management.kai-scheduler.gpu-fractioning.fractioningAgent.criSocketPath: /run/k3s/containerd/containerd.sock
+    # Reservation pods on the physical GPU must run the real reservation image
+    # under the nvidia runtime. An empty class leaves NVML uninitialized.
+    kai-resource-management.kai-scheduler.binder.resourceReservation.runtimeClassName: nvidia
+
+externalConnection:
+  type: gatewayApi
+  gatewayApi:
+    name: runai-gateway
+    namespace: runai
+
+prerequisites:
+  gpuOperator:
+    # GPU Operator is installed as part of the brev-setup, therefore Run:ai installer must not deploy another cluster-wide operator.
+    # This mostly a sample reference configuration for the GPU Operator.
+    mode: skip
+    version: "v26.7.1"
+    customHelmValues:
+      driver.enabled: true
+      # r615 is required for real GPU memory fractioning; the chart default is older.
+      # Published Ubuntu 24.04 image documented by NVIDIA Dynamo:
+      # https://docs.nvidia.com/dynamo/many-model-serving/build-the-kai-scheduler-and-gpu-fractioning-forks
+      driver.version: "615.71.09"
+      driver.kernelModuleType: open
+      toolkit.enabled: true
+      # Indexed Helm keys: the installer serializes these through --set.
+      "toolkit.env[0].name": CONTAINERD_CONFIG
+      "toolkit.env[0].value": /var/lib/rancher/k3s/agent/etc/containerd/config.toml
+      "toolkit.env[1].name": CONTAINERD_SOCKET
+      "toolkit.env[1].value": /run/k3s/containerd/containerd.sock
+      # K3s imports this directory on every restart, preserving runtime setup.
+      "toolkit.env[2].name": RUNTIME_DROP_IN_CONFIG
+      "toolkit.env[2].value": /var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.d/99-nvidia.toml
+      # Reading containerd's default command config loses K3s's CNI paths.
+      "toolkit.env[3].name": RUNTIME_CONFIG_SOURCE
+      "toolkit.env[3].value": file=/var/lib/rancher/k3s/agent/etc/containerd/config.toml
+      cdi.enabled: true
+      cdi.nriPluginEnabled: false
+  prometheus:
+    mode: install
+    version: ""
+    customHelmValues: {}
+
+features:
+  knative:
+    mode: install
+    version: ""
+    customHelmValues: {}

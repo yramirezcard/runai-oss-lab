@@ -1,0 +1,12 @@
+---
+gpu_operator_namespace: gpu-operator
+gpu_smoke_image: nvidia/cuda:12.0.0-base-ubuntu22.04
+gpu_smoke_pod: lab-physical-smi
+k3d_gpu_container: "k3d-{{ k3d_gpu_node }}-0"
+nvidia_runtime_drop_in: /var/lib/rancher/k3s/agent/etc/containerd/config-v3.toml.d/99-nvidia.toml
+nvidia_containerd_config: /var/lib/rancher/k3s/agent/etc/containerd/config.toml
+# k3s v1.37 loads drop-ins through imports and does not copy
+# nvidia-container-runtime into the generated config.toml. Ask the
+# running containerd for the toolkit binary name instead.
+nvidia_runtime_name: nvidia-container-runtime
+gpu_os_release: "{{ repo_root }}/config/gpu-node-os-release"

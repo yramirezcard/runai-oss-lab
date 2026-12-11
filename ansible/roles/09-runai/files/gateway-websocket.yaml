@@ -1,0 +1,18 @@
+# The Run:ai UI streams workload logs and terminals over WebSocket to
+# /cluster-api. kgateway rejects that upgrade unless the listener allows it,
+# so the UI reports that logs are unavailable while kubectl logs still works.
+apiVersion: gateway.kgateway.dev/v1alpha1
+kind: ListenerPolicy
+metadata:
+  name: runai-gateway-websockets
+  namespace: runai
+spec:
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: Gateway
+      name: runai-gateway
+  default:
+    httpSettings:
+      upgradeConfig:
+        enabledUpgrades:
+          - websocket

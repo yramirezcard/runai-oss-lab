@@ -1,0 +1,54 @@
+# FGO v0.2.0. The device plugin registers nvidia.com/gpu with the four k3d
+# kubelets. The chart's KWOK plugins stay off: this lab has no KWOK nodes.
+gpuOperator:
+  enabled: false
+runtimeClass:
+  enabled: false
+devicePlugin:
+  enabled: true
+  image:
+    pullPolicy: IfNotPresent
+    repository: ghcr.io/run-ai/fake-gpu-operator/device-plugin
+kwokGpuDevicePlugin:
+  enabled: false
+draPlugin:
+  enabled: false
+kwokDraPlugin:
+  enabled: false
+kwokComputeDomainDraPlugin:
+  enabled: false
+migFaker:
+  enabled: false
+# Leave NVIDIA's deploy.* labels to the real GPU Operator. The status updater
+# otherwise stamps nvidia.com/gpu.deploy.device-plugin=true onto every lab node,
+# and the real device plugin selects that label.
+statusUpdater:
+  disableNodeLabeling: true
+  image:
+    pullPolicy: IfNotPresent
+    repository: ghcr.io/run-ai/fake-gpu-operator/status-updater
+# The status exporter writes nvidia.com/gpu.count, gpu.product, and gpu.memory.
+# The Run:ai UI lists a node from those labels. Allocatable nvidia.com/gpu is not enough.
+statusExporter:
+  enabled: true
+  nodeResourceTopology:
+    enabled: false
+  podResources:
+    enabled: false
+  image:
+    pullPolicy: IfNotPresent
+    repository: ghcr.io/run-ai/fake-gpu-operator/status-exporter
+  kwok:
+    prometheusRule:
+      enabled: false
+topology:
+  nodePoolLabelKey: run.ai/simulated-gpu-node-pool
+  nodePools:
+    lab:
+      gpuCount: 8
+      gpuProduct: NVIDIA-H100-80GB-HBM3
+      gpuMemory: 81920
+topologyServer:
+  image:
+    pullPolicy: IfNotPresent
+    repository: ghcr.io/run-ai/fake-gpu-operator/topology-server

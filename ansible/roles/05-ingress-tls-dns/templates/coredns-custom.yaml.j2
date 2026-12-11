@@ -1,0 +1,22 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ coredns_configmap }}
+  namespace: {{ coredns_namespace }}
+data:
+  runai.server: |
+    {{ runai_domain }}:53 {
+        errors
+        file /etc/coredns/custom/db.runai {{ runai_domain }} {
+            reload 10s
+        }
+    }
+  db.runai: |
+    ; Gateway {{ runai_gateway_namespace }}/{{ runai_gateway_name }}. Managed by the ingress-tls-dns role.
+    $ORIGIN {{ runai_domain }}.
+    $TTL 30
+    @ IN SOA ns.{{ runai_domain }}. hostmaster.{{ runai_domain }}. 1 7200 3600 1209600 30
+    @ IN NS ns.{{ runai_domain }}.
+    @ IN A {{ runai_gateway_ip }}
+    ns.{{ runai_domain }}. IN A {{ runai_gateway_ip }}
+    * IN A {{ runai_gateway_ip }}

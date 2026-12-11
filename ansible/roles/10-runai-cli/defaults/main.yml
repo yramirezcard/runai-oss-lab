@@ -1,0 +1,10 @@
+---
+# The public installer URL requires the signed-in UI session. The same binary is
+# served inside the cluster by cli-exposer without that token.
+runai_cli_home: "{{ learner_home }}/.runai"
+runai_cli_forward_port: 18081
+runai_cli_version: "{{ lookup('env', 'RUNAI_VERSION') }}"
+runai_cli_arch_map:
+  x86_64: amd64
+  aarch64: arm64
+  arm64: arm64

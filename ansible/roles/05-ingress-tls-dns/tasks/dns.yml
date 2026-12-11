@@ -1,0 +1,144 @@
+---
+- name: Read the Gateway status address
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - gateway
+      - "{{ runai_gateway_name }}"
+      - -n
+      - "{{ runai_gateway_namespace }}"
+      - -o
+      - jsonpath={.status.addresses[?(@.type=="IPAddress")].value}
+  register: gateway_status_ip
+  until: gateway_status_ip.stdout is match('^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$')
+  retries: 30
+  delay: 2
+  changed_when: false
+  failed_when: false
+
+- name: Read the Gateway Service load-balancer address
+  when: gateway_status_ip.stdout is not match('^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$')
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - svc
+      - -n
+      - "{{ runai_gateway_namespace }}"
+      - -l
+      - "gateway.networking.k8s.io/gateway-name={{ runai_gateway_name }}"
+      - -o
+      - jsonpath={.items[0].status.loadBalancer.ingress[0].ip}
+  register: gateway_service_ip
+  until: gateway_service_ip.stdout is match('^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$')
+  retries: 15
+  delay: 2
+  changed_when: false
+  failed_when: false
+
+- name: Remember the Gateway status address
+  ansible.builtin.set_fact:
+    runai_gateway_ip: "{{ gateway_status_ip.stdout }}"
+  when: gateway_status_ip.stdout is match('^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$')
+
+- name: Remember the Gateway Service address
+  ansible.builtin.set_fact:
+    runai_gateway_ip: "{{ gateway_service_ip.stdout | default('') }}"
+  when: runai_gateway_ip is not defined
+
+- name: Require a Gateway IPv4 address
+  ansible.builtin.assert:
+    that: runai_gateway_ip is match('^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$')
+    fail_msg: >-
+      Gateway {{ runai_gateway_namespace }}/{{ runai_gateway_name }} has no
+      IPv4 address yet. Wait until it is Programmed, then rerun this role.
+
+- name: Remove unmarked hosts names for the Run:ai domain
+  become: true
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '^[0-9.]+[ \t]+{{ runai_domain | regex_escape }}(?!.*{{ hosts_marker | regex_escape }})'
+    state: absent
+
+- name: Map the Run:ai domain on this VM
+  become: true
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: '{{ hosts_marker | regex_escape }}\s*$'
+    line: "{{ runai_gateway_ip }}\t{{ runai_domain }}\t{{ hosts_marker }}"
+  register: hosts_entry
+
+- name: Keep /etc/hosts world-readable
+  become: true
+  ansible.builtin.file:
+    path: /etc/hosts
+    mode: "0644"
+
+- name: Flush the hosts cache
+  become: true
+  ansible.builtin.command:
+    argv: [nscd, -i, hosts]
+  failed_when: false
+  changed_when: false
+
+- name: Confirm this VM resolves the Run:ai domain
+  ansible.builtin.command:
+    argv: [getent, ahostsv4, "{{ runai_domain }}"]
+  register: hosts_lookup
+  changed_when: false
+  failed_when: not (hosts_lookup.stdout | default('')).split() | first == runai_gateway_ip
+
+- name: Render the CoreDNS zone
+  ansible.builtin.template:
+    src: coredns-custom.yaml.j2
+    dest: "{{ lab_workspace }}/coredns-custom.yaml"
+    mode: "0644"
+  register: coredns_manifest
+
+- name: Apply the CoreDNS zone
+  ansible.builtin.command:
+    argv: [kubectl, apply, -f, "{{ lab_workspace }}/coredns-custom.yaml"]
+  register: coredns_apply
+  changed_when: >-
+    'created' in coredns_apply.stdout or
+    'configured' in coredns_apply.stdout
+
+- name: Reload CoreDNS so it imports the zone
+  when: coredns_manifest is changed or coredns_apply is changed
+  block:
+    - name: Restart the CoreDNS pods
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - delete
+          - pod
+          - -n
+          - "{{ coredns_namespace }}"
+          - -l
+          - k8s-app=kube-dns
+          - --wait=true
+      changed_when: true
+
+    - name: Wait for CoreDNS to become ready
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - rollout
+          - status
+          - deployment/coredns
+          - -n
+          - "{{ coredns_namespace }}"
+          - --timeout=120s
+      changed_when: false
+
+- name: Confirm CoreDNS answers the Run:ai domain
+  ansible.builtin.command:
+    argv:
+      - bash
+      - "{{ role_path }}/files/verify-dns.sh"
+      - --domain
+      - "{{ runai_domain }}"
+      - --ip
+      - "{{ runai_gateway_ip }}"
+  changed_when: false

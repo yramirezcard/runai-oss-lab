@@ -1,0 +1,510 @@
+Run:ai adds the controls around a submission: which fields a workload may set, which workload types the cluster understands, and how one submitted workload shows the four modules in a single UI.
+
+## 1. Policies and rules: what may a workload request?
+
+Run:ai workload policies govern submission fields. They can suggest defaults, enforce constraints, and impose assets at organizational scopes. Scheduling rules add restrictions such as workload duration, idle-GPU time, and node affinity. These differ from a queue quota: a quota describes a team's capacity entitlement; a workload policy constrains an individual submission.
+
+<Lane where="ui">
+
+1. In **Organization → Projects**, inspect the **interns** project's default policy for workspaces.
+2. Open **Policies → Workload policies**.
+3. Open the **+NEW POLICY** form, choose the **interns** project as the scope and the native **Workspace** type as the workload type, and open **+POLICY YAML**.
+4. Paste the example below, click **APPLY**, and then click **SAVE POLICY**.
+
+```yaml
+defaults:
+  compute:
+    cpuCoreRequest: 1
+rules:
+  compute:
+    gpuDevicesRequest:
+      max: 1
+```
+
+The example suggests one CPU core and caps a workspace's device request at one GPU. It neither reserves that GPU nor sets a GPU-memory fraction. A request for two devices violates this rule before scheduling; an accepted request can still wait for capacity.
+
+</Lane>
+
+<Lane where="cli">
+
+Inspect the submission interface for the same native workload type.
+
+```bash shell="Workspace submit help"
+runai workspace submit --help
+```
+
+<ExpectedOutput>
+
+```output
+Submit a new workspace
+
+Usage:
+  runai workspace submit [WORKLOAD_NAME] [flags]
+
+Flags:
+      --cpu-core-request float      CPU core request (e.g. 0.5, 1)
+      --cpu-memory-request string   CPU memory to allocate for the job (e.g. 1G, 500M)
+      --environment stringArray     Set environment variables in the container
+  -g, --gpu-devices-request int     GPU units to allocate for the job (e.g. 1, 2)
+      --gpu-memory-request string   GPU memory to allocate for the job (e.g. 1G, 500M)
+      --gpu-portion-request float   GPU portion to allocate for the job (e.g. 0.5)
+  -i, --image string                The image for the workload
+  -p, --project string              Specify the project for the command to use
+  ...
+```
+
+</ExpectedOutput>
+
+Find `--cpu-core-request`, `--gpu-devices-request`, `--gpu-memory-request`, `--gpu-portion-request`, and `--environment`. These flags connect a researcher's request to policy-controlled fields, fractioning, and reusable assets.
+
+In this release, **native workload policies are stored and enforced in the control plane**. A direct `kubectl` submission uses a different admission path, so do not assume that it receives the same policies. The cluster's `runtime-rules` service handles supported duration and idle-time limits after a workload starts. New scheduling rules do not retroactively apply to existing workloads.
+
+Submit a workload that does not comply with the policy you just saved.
+
+```bash shell="Policy rejection"
+runai workspace submit policy-reject -p interns -i ubuntu --gpu-devices-request 2
+```
+
+<ExpectedOutput>
+
+```output
+Error: failed to submit workload: 400 Bad Request: Workload doesn't comply with the policy:
+  compute.gpuDevicesRequest: the value 2 is greater than the maximum allowed value 1
+```
+
+</ExpectedOutput>
+
+<Callout type="observe">
+
+- UI and CLI submissions through the control plane are subject to the applicable platform policies.
+- A submission rejected by policy and an accepted workload that waits for quota or placement require different investigations. The first is fixed by changing the request or the policy; the second by checking the project's capacity and the scheduler's events.
+
+</Callout>
+
+</Lane>
+
+
+## 2. Submit a distributed workload
+
+### Scenario: inspect a small distributed workload
+
+Submit a workload with a **leader** and a **worker** in the **interns** project before running a larger training job. Each Pod requests **25% of one GPU's memory**. You will submit a small **JobSet**, follow its structure and placement in the UI, and release its resources when finished.
+
+This sample prints a message and waits for up to 30 minutes so you have time to inspect it. It does not train a model or generate GPU load. The two Pods together request **0.5 GPU-equivalents of memory capacity**, with 0.1 CPU core and 128 MiB of CPU memory requested per Pod.
+
+
+### Step 1: inspect the project's capacity — KRM
+
+<Lane where="ui">
+
+1. Go to **Organization → Projects** and select the **interns** project.
+2. Note its **Department**, **GPU quota**, and **Allocated GPUs**. Its namespace is `runai-interns`.
+3. Click the value in **Node pool(s)** to open the node pool allocation details.
+4. Read that node pool's **GPU quota**, **Allocated GPUs**, **Max GPU devices allocation**, and **Over-quota weight**, where available.
+5. Close the node pool details and keep the project name for submission.
+
+<Callout type="observe">
+KRM supplies the project's entitlement and its eligible placement context. The Run:ai project view exposes this organizational configuration.
+</Callout>
+
+</Lane>
+
+### Step 2: Enable a new workload type with a Karta
+
+Both a registered Karta and the JobSet controller are required: the Karta explains the object to Run:ai, and the controller creates its Jobs and Pods.
+
+**2.1 Check the starting state**
+
+Look for a JobSet Karta in the cluster.
+
+```bash shell="Query JobSet Karta"
+kubectl get kartas | grep jobset
+```
+
+<ExpectedOutput>
+
+```output
+(no output)
+```
+
+</ExpectedOutput>
+
+On a fresh cluster, the command prints nothing. A printed name means that a JobSet Karta is already stored.
+
+Have a look at the [upstream JobSet Karta](https://github.com/dsx-ai-factory/workload-map/blob/main/docs/catalog/jobset-x-k8s-io-jobset-v1alpha2.yaml) definition, and identify its components as you did with the **LeaderWorkerSet** Karta.
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+apiVersion: run.ai/v1alpha1
+kind: Karta
+metadata:
+  name: jobset-x-k8s-io-jobset-v1alpha2
+spec:
+  structureDefinition:
+    rootComponent:
+      name: jobset
+      kind:
+        group: jobset.x-k8s.io
+        version: v1alpha2
+        kind: JobSet
+```
+
+</div>
+<div>
+
+- The outer `kind: Karta` identifies the description. The inner `kind: JobSet` identifies the workload it describes.
+
+- The root is named `jobset`; child components refer to that name.
+
+</div>
+</ConfigurationColumns>
+
+**2.2 Install the JobSet controller**
+
+The Karta explains JobSet to Run:ai, but the **JobSet CRD and controller must also exist** to reconcile its resources. Install the [JobSet v0.13.0 release](https://github.com/kubernetes-sigs/jobset/releases/tag/v0.13.0). It installs cluster-scoped APIs, permissions, webhooks, and a controller in the `jobset-system` namespace.
+
+```bash shell="JobSet controller"
+kubectl apply --server-side -f https://github.com/kubernetes-sigs/jobset/releases/download/v0.13.0/manifests.yaml
+```
+
+<ExpectedOutput>
+
+```output
+namespace/jobset-system serverside-applied
+customresourcedefinition.apiextensions.k8s.io/jobsets.jobset.x-k8s.io serverside-applied
+serviceaccount/jobset-controller-manager serverside-applied
+role.rbac.authorization.k8s.io/jobset-leader-election-role serverside-applied
+clusterrole.rbac.authorization.k8s.io/jobset-manager-role serverside-applied
+...
+service/jobset-webhook-service serverside-applied
+deployment.apps/jobset-controller-manager serverside-applied
+mutatingwebhookconfiguration.admissionregistration.k8s.io/jobset-mutating-webhook-configuration serverside-applied
+validatingwebhookconfiguration.admissionregistration.k8s.io/jobset-validating-webhook-configuration serverside-applied
+```
+
+</ExpectedOutput>
+
+Wait until the API is established and the controller is ready before you submit a workload. A Run cell stops after 60 seconds. If the image pull is still running when the cell stops, run the rollout status command again.
+
+```bash shell="Controller status"
+kubectl wait --for=condition=Established crd/jobsets.jobset.x-k8s.io --timeout=45s
+kubectl rollout status deployment/jobset-controller-manager -n jobset-system --timeout=45s
+```
+
+<ExpectedOutput>
+
+```output
+customresourcedefinition.apiextensions.k8s.io/jobsets.jobset.x-k8s.io condition met
+deployment "jobset-controller-manager" successfully rolled out
+```
+
+</ExpectedOutput>
+
+**2.3 Register JobSet with Run:ai**
+
+A Kubernetes Karta and a Run:ai workload type are different parts of the integration. Register the type through **POST /api/v1/workload-types** so that the platform stores its metadata and a Karta for each supported version.
+
+The lab provides **scripts/jobset-workload-type.json**. Its `categoryId` and `priorityId` come from a sample organization and are not this cluster's IDs.
+
+```bash shell="Workload type file"
+cat scripts/jobset-workload-type.json
+```
+
+<ExpectedOutput>
+
+```output
+{
+  "categoryId": "21064f69-3dcf-43ac-916d-66146f4d81be",
+  "priorityId": "ce47f971-c4a4-436e-aaa5-cd7419ac0048",
+  "preemptibility": "non-preemptible",
+  "name": "JobSet",
+  "group": "jobset.x-k8s.io",
+  "kartas": [
+    {
+      "spec": {
+        "structureDefinition": {
+          "rootComponent": {
+            "name": "jobset",
+            "kind": {
+              "group": "jobset.x-k8s.io",
+              "version": "v1alpha2",
+              "kind": "JobSet"
+            },
+            ...
+}
+```
+
+</ExpectedOutput>
+
+`scripts/register-jobset.sh` signs in, reads this control plane's **Train** category and **low** priority, and substitutes those IDs. Preemptibility stays `non-preemptible`. When JobSet is already listed, the script describes it and leaves the API unchanged.
+
+Read the script, then run it.
+
+```bash shell="Registration script"
+cat scripts/register-jobset.sh
+```
+
+<ExpectedOutput>
+
+```output
+#!/usr/bin/env bash
+# Register JobSet with this lab's Run:ai control plane.
+# The sample category and priority IDs in jobset-workload-type.json are
+# replaced with this cluster's Train category and low priority.
+set -euo pipefail
+
+spec="$(cd "$(dirname "$0")" && pwd)/jobset-workload-type.json"
+login_file="${HOME}/.runai-lab-login"
+...
+runai workload-type describe JobSet
+```
+
+</ExpectedOutput>
+
+```bash shell="Register JobSet"
+bash scripts/register-jobset.sh
+```
+
+<ExpectedOutput>
+
+```output
+Logged in successfully
+Train category: 0b7d3c5e-9a21-4f68-b4d2-6e8f1c3a7d90
+low priority: 4e9a1f7c-2d63-4b85-a0c8-91f5e2d7b346
+{
+  "name": "JobSet",
+  "group": "jobset.x-k8s.io",
+  "id": "7c2e9b41-5d8a-4f37-9e16-3a0b8d4c6f25",
+  "categoryName": "Train",
+  "priorityName": "low",
+  "preemptibility": "non-preemptible"
+}
+Registered JobSet.
+NAME     GROUP             CATEGORY   PRIORITY   PREEMPTIBILITY    VERSIONS
+JobSet   jobset.x-k8s.io   Train      low        non-preemptible   v1alpha2
+```
+
+</ExpectedOutput>
+
+**2.4 Validate the registered definition**
+
+Run the same query as in step 2.1. This time it prints the Karta that the registration stored.
+
+```bash shell="Karta status"
+kubectl get kartas | grep jobset
+```
+
+<ExpectedOutput>
+
+```output
+krt-v1alpha2-jobset-x-k8s-io-jobset                1m
+```
+
+</ExpectedOutput>
+
+### Step 3: Submit the sample JobSet through the Run:ai UI
+
+<figure className="my-7">
+  <a href="/images/runai-yaml-submission-reference.webp" target="_blank" rel="noreferrer" aria-label="Open the Run:ai YAML submission reference screenshot">
+    <img src="/images/runai-yaml-submission-reference.webp" alt="Run:ai Workloads page with the New Workload menu open and Via YAML available beneath Workspace, Training, and Inference." width="1600" height="769" className="h-auto w-full rounded-xl border border-[var(--color-line)]" />
+  </a>
+  <figcaption className="mt-2 text-sm text-[var(--color-fg-mut)]">Select Via YAML from the New Workload menu. Reference UI from the linked NVIDIA guide; the example workload list is not your lab's state.</figcaption>
+</figure>
+
+<Lane where="ui">
+
+1. Go to **Workload manager → Workloads**.
+2. Click **+ NEW WORKLOAD → Via YAML**.
+3. Select the lab **cluster**. Hover over **Supported workload types** and confirm **JobSet** is available.
+4. Paste the manifest below into the YAML editor.
+5. Select **interns** as the **project**. The manifest intentionally omits `metadata.namespace`; Run:ai uses the project selected in the form and creates the workload in `runai-interns`.
+6. Read the displayed **priority** and **preemptibility**. Keep the registered workload type's defaults and note the values for the next steps.
+7. Click **CREATE WORKLOAD**.
+
+If **Via YAML** is unavailable, an administrator can enable it under **General settings → Workloads → Submit supported workload types via YAML**. If JobSet is missing or unready, repeat Step 2 before submitting.
+
+```yaml
+apiVersion: jobset.x-k8s.io/v1alpha2
+kind: JobSet
+metadata:
+  name: module-ui-tour
+spec:
+  replicatedJobs:
+    - name: leader
+      replicas: 1
+      template:
+        spec:
+          parallelism: 1
+          completions: 1
+          backoffLimit: 0
+          activeDeadlineSeconds: 1800
+          template:
+            metadata:
+              annotations:
+                gpu-fraction: "0.25"
+            spec:
+              restartPolicy: Never
+              runtimeClassName: nvidia
+              nodeSelector:
+                workshop.runai.dev/compute: gpu
+              containers:
+                - name: leader
+                  image: runai.jfrog.io/demo/quickstart-demo
+                  command: ["/bin/bash", "-lc"]
+                  args: ["echo 'Leader container started'; sleep 1800"]
+                  resources:
+                    requests:
+                      cpu: 100m
+                      memory: 128Mi
+                    limits:
+                      memory: 256Mi
+    - name: worker
+      replicas: 1
+      template:
+        spec:
+          parallelism: 1
+          completions: 1
+          backoffLimit: 0
+          activeDeadlineSeconds: 1800
+          template:
+            metadata:
+              annotations:
+                gpu-fraction: "0.25"
+            spec:
+              restartPolicy: Never
+              runtimeClassName: nvidia
+              nodeSelector:
+                workshop.runai.dev/compute: gpu
+              containers:
+                - name: worker
+                  image: runai.jfrog.io/demo/quickstart-demo
+                  command: ["/bin/bash", "-lc"]
+                  args: ["echo 'Worker container started'; sleep 1800"]
+                  resources:
+                    requests:
+                      cpu: 100m
+                      memory: 128Mi
+                    limits:
+                      memory: 256Mi
+```
+
+The `gpu-fraction` annotation belongs on each **Pod template**. It requests a portion of GPU memory; it does not promise 25% of compute throughput. There is no whole-device `nvidia.com/gpu` request in this fractional example.
+
+</Lane>
+
+### Step 4: explore the workload's hierarchy — Workload Map
+
+<Lane where="ui">
+
+1. Return to **Workload manager → Workloads**, filter **Project** to **interns**, and find **module-ui-tour**.
+2. Use **COLUMNS** to display **Type**, **Category**, **Priority**, **Preemptibility**, **Status**, and **Running/requested pods**.
+3. Select the row and click **SHOW DETAILS** in the action bar.
+4. Open **Structure**. Locate the root JobSet and expand the child elements where needed. Trace the `leader` and `worker` roles to their Job elements; select each element to inspect its Pods. Expect **one Pod per role**, two Pods in total, once the controller has reconciled the workload.
+5. Click an element's **Maximize view** icon to open the expanded structure view. Select the root and open **YAML** in the context panel. Compare `replicatedJobs`, `replicas`, and `parallelism` with the manifest you submitted.
+6. Select a child element and compare its **Pods** and **YAML** views. Follow the same role from the declared structure to a live Pod.
+
+<Callout type="observe">
+The Karta from Step 2 tells Run:ai how to read the JobSet's structure, desired counts, and status. The **Structure** view is the platform's presentation of that knowledge. The JobSet and Job controllers still create the child resources.
+</Callout>
+
+</Lane>
+
+### Step 5: follow scheduling and placement — KAI Scheduler
+
+<Lane where="ui">
+
+1. In the workload details, open **Event history**. Read the sequence of lifecycle events and any scheduling messages.
+2. Open **Pods**. For each Pod, read **Status**, **Node**, and **Node pool**. Both must use the real GPU node selected by the manifest.
+3. Compare the workload's **Priority** and **Preemptibility** with the defaults you recorded during submission.
+4. Return to **Organization → Projects**, open the same node pool allocation details, and compare **Allocated GPUs** with your starting observation. With both Pods allocated and no other allocation changes, the sample contributes 0.5 GPU-equivalents.
+5. Return to the sample's details for the remaining observations.
+
+<Callout type="observe">
+KAI Scheduler uses the queue entitlement, scheduling-group constraints, priority, and node fit to decide placement. Run:ai exposes the outcome as workload events, Pod placement, and allocation accounting. The UI does not require you to edit a Queue or a PodGroup.
+</Callout>
+
+If the workload remains **Pending** after about two minutes, inspect its events and the project's capacity. Check the node's free fractional capacity, the project's entitlement in that node pool, and any applicable constraints.
+
+</Lane>
+
+### Step 6: inspect fractional allocation — GPU Fractioning Operator
+
+<Lane where="ui">
+
+1. In **Pods**, compare each Pod's **GPU memory allocation** with its 0.25 request. The displayed unit may be a portion or an absolute memory amount; each request represents one quarter of the selected device's memory.
+2. In **Structure**, select the leader or worker Job element and open **YAML**. Locate `gpu-fraction: "0.25"` under `spec.template.metadata.annotations`. Compare this live Job template with the template submitted inside the JobSet.
+3. Open **Metrics → Resource utilization**. Select a recent time range covering the sample and inspect **GPU utilization** and **GPU memory utilization**. Allow time for metrics collection; an empty chart is not a zero measurement.
+4. Open **Logs** and select each Pod and its container. Look for **Leader container started** and **Worker container started** while the containers are running.
+
+<Callout type="observe">
+KAI selects the device and the fractional allocation, and GPU Fractioning Operator applies the memory boundary on the supported real node. Run:ai connects the request, the live allocation, and the measurements in one workload view. This sample mostly sleeps, so low GPU utilization is expected even while memory capacity is allocated.
+</Callout>
+
+The allocation and YAML views show configuration and accounting. They do not prove that an excessive CUDA allocation would be denied. The log messages show that these containers executed on the real node; they do not demonstrate GPU computation. Use the GPU Fractioning lesson's runtime checks to investigate enforcement separately.
+
+</Lane>
+
+<Lane where="cli">
+
+Keep the sample running while you inspect its platform registration and workload entry from the terminal.
+
+List the registered workload types and find JobSet.
+
+```bash shell="Workload types"
+runai workload-type list
+```
+
+<ExpectedOutput>
+
+```output
+NAME                GROUP                      CATEGORY   PRIORITY   PREEMPTIBILITY
+JobSet              jobset.x-k8s.io            Train      low        non-preemptible
+LeaderWorkerSet     leaderworkerset.x-k8s.io   Train      low        preemptible
+PyTorchJob          kubeflow.org               Train      low        preemptible
+RayCluster          ray.io                     Build      high       non-preemptible
+...
+```
+
+</ExpectedOutput>
+
+List the workloads across the projects that your identity may access, then match **module-ui-tour** and its project with the UI.
+
+```bash shell="Workloads"
+runai workload list -A
+```
+
+<ExpectedOutput>
+
+```output
+WORKLOAD           TYPE       STATUS    PROJECT            RUNNING/REQUESTED PODS   GPU ALLOCATION
+module-ui-tour     JobSet     Running   interns            2/2                      0.50
+sdxl-finetune      Training   Running   image-generation   1/1                      8.00
+image-upscaler     Training   Running   image-generation   1/1                      4.00
+llama-sft          Training   Running   llm                1/1                      4.00
+keyword-spotting   Training   Running   voice-to-text      1/1                      1.00
+...
+```
+
+</ExpectedOutput>
+
+The UI's **Structure** and **YAML** views remain the focus for tracing this supported workload type. Native workspace, training, and inference workloads have their own CLI workflows.
+
+</Lane>
+
+### Step 7: release the sample's resources
+
+<Lane where="ui">
+
+1. Go to **Workload manager → Workloads** and filter to **interns** and **module-ui-tour**.
+2. Select only that workload and click **STOP**. Complete any confirmation shown.
+3. Refresh until the sample's Pods are no longer running. Recheck the project's node pool allocation: the sample's fractional allocation should be released.
+4. Select **module-ui-tour**, click **DELETE**, and confirm deletion. The record moves to **Deleted workloads**; this does not mean its Pods are still running.
+
+If the Job deadline has already expired, the workload may be failed and its resources already released. Delete its record to finish cleanup. To repeat the walkthrough, submit the manifest again after removing the previous sample. Preserve the project, its quotas, the JobSet controller, and the registered Karta for later exploration.
+
+</Lane>
+
+You have followed one workload through **KRM's project entitlement → Workload Map's structural view → KAI's placement decisions → GPU Fractioning Operator's memory allocation**, using Run:ai's UI to connect the objects and observations.
+

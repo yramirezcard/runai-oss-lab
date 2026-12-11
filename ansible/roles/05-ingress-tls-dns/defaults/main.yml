@@ -1,0 +1,32 @@
+---
+# Hostnames and certificate paths the Run:ai installer reads from the
+# learner workspace. Keep these names in sync with config.yaml.
+runai_gateway_name: runai-gateway
+runai_gateway_namespace: runai
+runai_wildcard: "*.{{ runai_domain }}"
+lab_ca_cert: "{{ lab_workspace }}/ca.crt"
+lab_ca_key: "{{ lab_workspace }}/ca.key"
+lab_cp_cert: "{{ lab_workspace }}/cp-cert.pem"
+lab_cp_key: "{{ lab_workspace }}/cp-key.pem"
+lab_cluster_cert: "{{ lab_workspace }}/cluster-cert.pem"
+lab_cluster_key: "{{ lab_workspace }}/cluster-key.pem"
+runai_domain_tls_secret: runai-cluster-domain-tls-secret
+runai_wildcard_tls_secret: runai-cluster-domain-star-tls-secret
+# Matched by scripts/teardown.sh when it removes the hosts entry.
+hosts_marker: "# runai-oss-lab:in-cluster-dns"
+coredns_namespace: kube-system
+coredns_configmap: coredns-custom
+kgateway_namespace: kgateway-system
+kgateway_class: kgateway
+kgateway_crds_chart: oci://cr.kgateway.dev/kgateway-dev/charts/kgateway-crds
+kgateway_chart: oci://cr.kgateway.dev/kgateway-dev/charts/kgateway
+gateway_api_crds_url: "https://github.com/kubernetes-sigs/gateway-api/releases/download/{{ gateway_api_version }}/standard-install.yaml"
+gateway_api_resources:
+  - gatewayclasses
+  - gateways
+  - httproutes
+  - grpcroutes
+  - referencegrants
+  - tcproutes
+  - tlsroutes
+  - backendtlspolicies

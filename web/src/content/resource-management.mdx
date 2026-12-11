@@ -1,0 +1,323 @@
+Imagine two teams sharing a GPU fleet: **research** trains models, while **production** serves them. Both belong to **engineering**. How do you give research a dependable share, let it use spare GPUs, and keep production's capacity recoverable?
+
+**KAI Resource Management (KRM)** is a Kubernetes-native resource management layer for **KAI Scheduler**. KAI Scheduler decides which Pod runs on which node and when. KRM decides everything around that decision:
+
+- Which teams exist?
+- How much of the cluster may each team use?
+- Which nodes belong to which slice of the cluster?
+- Where should a submitted workload be placed?
+
+To manage resources, KRM provides the following objects:
+
+<KrmResources />
+
+## 1. Explore the installed krm-operator
+
+Query the `krm-operator` deployment.
+
+```bash shell="krm-operator"
+kubectl get deploy -n runai krm-operator
+```
+
+<ExpectedOutput>
+
+```output
+NAME           READY   UP-TO-DATE   AVAILABLE   AGE
+krm-operator   1/1     1            1           2h
+```
+
+</ExpectedOutput>
+
+List the controllers that `krm-operator` manages.
+
+```bash shell="Managed controllers"
+kubectl get deploy -n runai -l app.kubernetes.io/managed-by=krm-operator
+```
+
+<ExpectedOutput>
+
+```output
+NAME                       READY   UP-TO-DATE   AVAILABLE   AGE
+krm-controller-manager     1/1     1            1           2h
+krm-placement-webhook      1/1     1            1           2h
+```
+
+</ExpectedOutput>
+
+List KRM's upstream API resources.
+
+```bash shell="KRM APIs"
+kubectl api-resources --api-group=kai.resources
+```
+
+<ExpectedOutput>
+
+```output
+NAME          SHORTNAMES   APIVERSION                NAMESPACED   KIND
+departments                kai.resources/v1alpha1    false        Department
+krmconfigs                 kai.resources/v1alpha1    false        KRMConfig
+nodepools                  kai.resources/v1alpha1    false        NodePool
+projects                   kai.resources/v1alpha1    false        Project
+```
+
+</ExpectedOutput>
+
+Find the scheduler's shard API, which KRM uses to configure scheduling for each node pool.
+
+```bash shell="Scheduler shard API"
+kubectl api-resources --api-group=kai.scheduler
+```
+
+<ExpectedOutput>
+
+```output
+NAME               SHORTNAMES   APIVERSION         NAMESPACED   KIND
+configs                         kai.scheduler/v1   false        Config
+schedulingshards                kai.scheduler/v1   false        SchedulingShard
+topologies                      kai.scheduler/v1   false        Topology
+```
+
+</ExpectedOutput>
+
+Find the Queue and PodGroup APIs that the scheduler uses.
+
+```bash shell="Queue and PodGroup APIs"
+kubectl api-resources --api-group=scheduling.run.ai
+```
+
+<ExpectedOutput>
+
+```output
+NAME           SHORTNAMES   APIVERSION                  NAMESPACED   KIND
+bindrequests                scheduling.run.ai/v1alpha2  true         BindRequest
+podgroups      pg           scheduling.run.ai/v2alpha2  true         PodGroup
+queues         q            scheduling.run.ai/v2        false        Queue
+```
+
+</ExpectedOutput>
+
+Read **KRM's configuration** and conditions to find its scheduler name, its configured label keys, and its service status.
+
+```bash shell="KRM config"
+kubectl get krmconfigs.kai.resources krm-config -o yaml
+```
+
+<ExpectedOutput>
+
+```output
+apiVersion: kai.resources/v1alpha1
+kind: KRMConfig
+metadata:
+  name: krm-config
+spec:
+  schedulerName: runai-scheduler
+  nodePoolLabelKey: kai.scheduler/node-pool
+  queueLabelKey: runai/queue
+  ...
+status:
+  conditions:
+  - lastTransitionTime: "2026-12-09T09:16:20Z"
+    reason: Available
+    status: "True"
+    type: Available
+```
+
+</ExpectedOutput>
+
+## 2. The object model
+
+KRM's policy objects are **cluster-scoped**. Namespaces and the workloads inside them form the namespaced part of the model.
+
+Suppose engineering can use **8 H100 GPUs** and **16 A100 GPUs**. The research team and the production team each deserve half of each GPU type, and either team may grow its GPU consumption when the other team is idle. A namespace gives each team a place for its objects, and a ResourceQuota can enforce a cap. Lending idle capacity and reclaiming a team's share, however, require scheduling policy.
+
+Here is the vocabulary, applied to that example:
+
+- A **node pool**, here `h100` and `a100`, groups the H100 and A100 nodes together with their scheduling settings. Its Kubernetes kind is `NodePool`.
+- A **department**, `engineering`, holds the budget shared by both teams.
+- Two **projects**, `research` and `production`, define team entitlements and provide workload namespaces.
+- A **queue for each owner and node pool** carries the scheduler's guarantee and ceiling.
+- **Placement assignment** connects submitted work to an eligible node pool and its project's queue.
+
+<KrmObjectModel />
+
+<Callout type="observe">
+
+- A project has at most one parent department, and departments can nest.
+- KRM provides a workload namespace for each project.
+- A node belongs to exactly one node pool.
+- Nodes not claimed by another node pool enter the catch-all **default** node pool.
+- Node pool membership comes from node labels.
+
+</Callout>
+
+## 3. Explore the resources in your lab
+
+### Node pools and nodes
+
+List the existing node pools and their selection rules.
+
+```bash shell="Node pools"
+kubectl get nodepools -o custom-columns='NAME:.metadata.name,PHASE:.status.phase,LABEL-KEY:.spec.labelKey,LABEL-VALUE:.spec.labelValue'
+```
+
+<ExpectedOutput>
+
+```output
+NAME       PHASE   LABEL-KEY                    LABEL-VALUE
+default    Ready   <none>                       <none>
+fake-gpu   Ready   workshop.runai.dev/compute   cpu
+real-gpu   Ready   workshop.runai.dev/compute   gpu
+```
+
+</ExpectedOutput>
+
+List the cluster nodes and compare the node pool labels used in this lab.
+
+```bash shell="Node labels"
+kubectl get nodes -L workshop.runai.dev/compute
+```
+
+<ExpectedOutput>
+
+```output
+NAME                STATUS   ROLES                  AGE   VERSION        COMPUTE
+lab-control-plane   Ready    control-plane,master   2h    v1.37.2+k3s1   cpu
+lab-gpu-1           Ready    <none>                 2h    v1.37.2+k3s1   gpu
+lab-worker-1        Ready    <none>                 2h    v1.37.2+k3s1   cpu
+lab-worker-2        Ready    <none>                 2h    v1.37.2+k3s1   cpu
+lab-worker-3        Ready    <none>                 2h    v1.37.2+k3s1   cpu
+```
+
+</ExpectedOutput>
+
+Read the default node pool object to see its scheduling settings.
+
+```bash shell="Default node pool"
+kubectl get nodepools default -o yaml
+```
+
+<ExpectedOutput>
+
+```output
+apiVersion: kai.resources/v1alpha1
+kind: NodePool
+metadata:
+  name: default
+spec:
+  placementStrategy:
+    cpu: binpack
+    gpu: binpack
+  ...
+status:
+  phase: Ready
+```
+
+</ExpectedOutput>
+
+### Departments and projects
+
+List the cluster's **departments** and their parent relationships.
+
+```bash shell="Departments"
+kubectl get departments -o custom-columns='NAME:.metadata.name,PARENT:.spec.parent,POOLS:.spec.queues[*].nodepool'
+```
+
+<ExpectedOutput>
+
+```output
+NAME      PARENT   POOLS
+default   <none>   default,fake-gpu,real-gpu
+```
+
+</ExpectedOutput>
+
+List the **projects**, their department, and the namespace associated with each one.
+
+```bash shell="Projects"
+kubectl get projects -o custom-columns='PROJECT:.metadata.name,DEPARTMENT:.spec.parent,NAMESPACE:.status.namespace,DEFAULT:.spec.defaultNodePools,PHASE:.status.phase'
+```
+
+<ExpectedOutput>
+
+```output
+PROJECT            DEPARTMENT   NAMESPACE                DEFAULT        PHASE
+image-generation   default      runai-image-generation   ["fake-gpu"]   Ready
+interns            default      runai-interns            ["real-gpu"]   Ready
+llm                default      runai-llm                ["fake-gpu"]   Ready
+text-to-voice      default      runai-text-to-voice      ["fake-gpu"]   Ready
+voice-to-text      default      runai-voice-to-text      ["fake-gpu"]   Ready
+```
+
+</ExpectedOutput>
+
+The four training projects default to the `fake-gpu` node pool. The `interns` project defaults to `real-gpu`, so a submission that does not name a node pool is placed on the physical GPU.
+
+### Derived queues and namespaces
+
+Look for the queues named `<project>-<nodepool>` in your environment.
+
+```bash shell="Derived queues"
+kubectl get queues
+```
+
+<ExpectedOutput>
+
+```output
+NAME                        PRIORITY   PARENT             CHILDREN   DISPLAYNAME
+default-fake-gpu                                          [...]
+default-real-gpu                                          [...]
+image-generation-fake-gpu              default-fake-gpu
+interns-real-gpu                       default-real-gpu
+llm-fake-gpu                           default-fake-gpu
+text-to-voice-fake-gpu                 default-fake-gpu
+voice-to-text-fake-gpu                 default-fake-gpu
+...
+```
+
+</ExpectedOutput>
+
+List the **namespace-to-project** labels and compare them with each project's `status.namespace`. An integrated installation may configure a different label key.
+
+```bash shell="Namespace labels"
+kubectl get namespaces -l 'runai/queue' -L 'runai/queue'
+```
+
+<ExpectedOutput>
+
+```output
+NAME                     STATUS   AGE   QUEUE
+runai-image-generation   Active   2h    image-generation
+runai-interns            Active   2h    interns
+runai-llm                Active   2h    llm
+runai-text-to-voice      Active   2h    text-to-voice
+runai-voice-to-text      Active   2h    voice-to-text
+```
+
+</ExpectedOutput>
+
+### Scheduler shards
+
+Read the scheduler partitions generated for the installed node pools.
+
+```bash shell="Scheduling shards"
+kubectl get schedulingshards.kai.scheduler -o custom-columns='NAME:.metadata.name,PARTITION:.spec.partitionLabelValue'
+```
+
+<ExpectedOutput>
+
+```output
+NAME       PARTITION
+default
+fake-gpu   fake-gpu
+real-gpu   real-gpu
+```
+
+</ExpectedOutput>
+
+### Placement assignment: connect submitted work to its queue
+
+Submit a Pod into the workload namespace that KRM provides for your project. The project defaults identify the candidate node pools, and KRM assigns the PodGroup to an available, eligible node pool and to your project's queue in that node pool. In this example, no workload-specific placement override is supplied.
+
+<KrmPlacementAssignment />
+
+Compare the four queues while you change the example project policy. A research workload assigned to H100 is charged to **research-h100**. Changing the default node pool to A100 selects **research-a100**; it does not move the workload into production's budget. See the [upstream placement flow](https://github.com/kai-scheduler/kai-resource-management/blob/main/docs/concepts/workload-placement.md).

@@ -1,0 +1,38 @@
+# Values are exported by scripts/brev-setup.sh from config/defaults.env and .env.
+# Do not duplicate release defaults in Ansible.
+k3s_version: "{{ lookup('env', 'INSTALL_K3S_VERSION') }}"
+k3s_image_tag: "{{ k3s_version | regex_replace('\\+', '-') }}"
+kubectl_version: "{{ k3s_version | regex_replace('\\+.*$', '') }}"
+k3d_version: "{{ lookup('env', 'K3D_VERSION') }}"
+k3d_servers: "{{ lookup('env', 'K3D_SERVERS') | default('1', true) }}"
+k3d_agents: "{{ lookup('env', 'K3D_AGENTS') | default('3', true) }}"
+k3d_cluster_name: "{{ lookup('env', 'K3D_CLUSTER_NAME') | default('runai-oss-lab', true) }}"
+k3d_api_port: "{{ lookup('env', 'K3D_API_PORT') | default('127.0.0.1:6550', true) }}"
+k3d_server_node: lab-control-plane
+k3d_worker_nodes:
+  - lab-worker-1
+  - lab-worker-2
+  - lab-worker-3
+# Extra k3d agent that receives the host GPU. CPU nodes stay on fake-gpu-operator.
+k3d_gpu_node: lab-gpu-1
+gpu_operator_version: v26.7.1
+# GPU fractioning needs r615 (MPS v3). Setup replaces a loaded module older
+# than r615 with this version and installs matching userspace. Keep in sync
+# with config.yaml driver.version.
+nvidia_driver_version: "615.71.09"
+gateway_api_version: "{{ lookup('env', 'GATEWAY_API_VERSION') | default('v1.6.3', true) }}"
+kgateway_version: "{{ lookup('env', 'KGATEWAY_VERSION') | default('v2.4.7', true) }}"
+helm_version: "{{ lookup('env', 'HELM_VERSION') }}"
+yq_version: "{{ lookup('env', 'YQ_VERSION') }}"
+fake_gpu_operator_version: "{{ lookup('env', 'FAKE_GPU_OPERATOR_VERSION') }}"
+training_operator_version: "{{ lookup('env', 'TRAINING_OPERATOR_VERSION') }}"
+node_major: "{{ lookup('env', 'NODE_MAJOR') }}"
+lab_workspace: "{{ lookup('env', 'LAB_CWD') }}"
+lab_kubeconfig: "{{ lookup('env', 'LAB_KUBECONFIG') }}"
+workshop_port: "{{ lookup('env', 'WORKSHOP_PORT') }}"
+runai_domain: "{{ lookup('env', 'RUNAI_DOMAIN') }}"
+runai_url: "{{ lookup('env', 'RUNAI_URL') }}"
+learner_home: "{{ lookup('env', 'HOME') }}"
+learner_user: ubuntu
+# Records what setup installed so scripts/teardown.sh --all can remove exactly that.
+lab_state_dir: /var/lib/runai-oss-lab

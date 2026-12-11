@@ -1,0 +1,393 @@
+<Callout type="warn" title="The hands-on runs on the real GPU">
+Use the lab's physical GPU node, `lab-gpu-1`, for this section. The CPU nodes advertise fake GPUs, so they cannot run CUDA, enforce GPU memory limits, or produce real GPU usage measurements.
+</Callout>
+
+A terminal session, a model kept warm for fast responses, and a small inference service may each need only part of a GPU's memory. Giving each of these workloads a whole GPU leaves memory idle.
+
+<GpuFractioningMemoryExample />
+
+Sharing a GPU lets other workloads use that spare capacity. Placing containers together is not enough, though: one container could allocate memory that another container needs.
+
+**KAI Scheduler** chooses the GPU and the allocation. **GPU Fractioning Operator** applies a separate memory cap to each fractional container. A workload still needs a limit large enough for its expected peak demand.
+
+<GpuFractioningArchitecture />
+
+## 1. Memory limits and compute sharing
+
+A **memory limit** sets how much GPU memory a container may allocate. A **compute-sharing mode** controls how workloads use the GPU's execution resources. Both modes below keep per-container memory boundaries, and a memory cap does not reserve a fixed percentage of compute throughput.
+
+<GpuComputeSharingModes />
+
+The scheduler and the operator communicate through Pod annotations. For a container named **app**, the annotations look like this:
+
+```yaml
+nvidia.com/container.app.gpu-memory.request: 8Gi
+# limit is optional; omit it and it defaults to the request
+nvidia.com/container.app.gpu-memory.limit: 16Gi
+nvidia.com/container.app.gpu-compute.mode: time-slicing
+```
+
+- **`nvidia.com/container.app.gpu-memory.request`** is the container's share of GPU memory.
+- **`nvidia.com/container.app.gpu-memory.limit`** is the memory cap. If you omit it, the cap equals the request.
+- **`nvidia.com/container.app.gpu-compute.mode`** is either `time-slicing`, the default, or `sm-sharing`.
+- **`nvidia.com/container.app.gpus.devices`** holds the UUID of the GPU that the scheduler assigned.
+
+**`app` is the container name** in these keys. A container named `fraction2` uses keys that start with `nvidia.com/container.fraction2.`.
+
+Two more annotations describe the allocation at the Pod level. **`gpu-fraction`** is the share of the GPU that the scheduler allocated, and **`runai-allocated-gpu-memory`** is the same amount expressed in MB. For example, `2303Mi` corresponds to about `2415` MB.
+
+## 2. Explore the installed GPU Fractioning Operator
+
+List the API resources that the operator installs.
+
+```bash shell="Fractioning APIs"
+kubectl api-resources --api-group=gpu-fractioning.kai.scheduler
+```
+
+<ExpectedOutput>
+
+```output
+NAME                     SHORTNAMES   APIVERSION                                NAMESPACED   KIND
+gpufractioningconfigs                 gpu-fractioning.kai.scheduler/v1alpha1    false        GPUFractioningConfig
+```
+
+</ExpectedOutput>
+
+Read the fields that the configuration accepts.
+
+```bash shell="Config spec"
+kubectl explain gpufractioningconfigs.spec --api-version=gpu-fractioning.kai.scheduler/v1alpha1
+```
+
+<ExpectedOutput>
+
+```output
+GROUP:      gpu-fractioning.kai.scheduler
+KIND:       GPUFractioningConfig
+VERSION:    v1alpha1
+
+FIELD: spec <Object>
+
+DESCRIPTION:
+    GPUFractioningConfigSpec defines the desired state of GPU fractioning.
+
+FIELDS:
+  fractioningAgent	<Object>
+    Settings for the fractiond NRI plugin.
+
+  metricsAgent	<Object>
+    Settings for the metricsd exporter.
+
+  mpsAgent	<Object>
+    Settings for the mpsd MPS supervisor.
+```
+
+</ExpectedOutput>
+
+The live `default` configuration shows which CRI socket fractiond uses, whether retroactive enforcement is enabled, which metric names metricsd exports, and whether the configuration is Ready.
+
+```bash shell="Fractioning config"
+kubectl get gpufractioningconfigs default -o jsonpath='criSocket={.spec.fractioningAgent.criSocketPath}{"\n"}retroactive={.spec.fractioningAgent.retroactiveEnforcement}{"\n"}metricsMemory={.spec.metricsAgent.metricNames.gpuMemoryUsedBytes}{"\n"}metricsUtil={.spec.metricsAgent.metricNames.gpuSmUtilizationPercent}{"\n"}ready={.status.conditions[?(@.type=="Ready")].status}{"\n"}'
+```
+
+<ExpectedOutput>
+
+```output
+criSocket=/run/k3s/containerd/containerd.sock
+retroactive=true
+metricsMemory=runai_gpu_memory_used_bytes
+metricsUtil=runai_gpu_sm_utilization_percent
+ready=True
+```
+
+</ExpectedOutput>
+
+## 3. Explore the installed services
+
+**fractiond** and **mpsd** run as DaemonSets on the GPU nodes, and the fractiond Pod also runs the **metricsd** container. List the DaemonSets in the `runai` namespace.
+
+```bash shell="Fractioning DaemonSets"
+kubectl get daemonsets -n runai -o wide
+```
+
+<ExpectedOutput>
+
+```output
+NAME                        DESIRED   CURRENT   READY   UP-TO-DATE   AVAILABLE   NODE SELECTOR                    AGE   CONTAINERS           IMAGES
+gpu-fractioning-fractiond   1         1         1       1            1           workshop.runai.dev/compute=gpu   2h    fractiond,metricsd   ghcr.io/kai-scheduler/gpu-fractioning/fractiond:v0.4.1,...
+gpu-fractioning-mpsd        1         1         1       1            1           workshop.runai.dev/compute=gpu   2h    mpsd                 ghcr.io/kai-scheduler/gpu-fractioning/mpsd:v0.4.1
+```
+
+</ExpectedOutput>
+
+The GPU product and the driver version come from node labels. The CPU nodes also appear, because fake-gpu-operator gives them the same `nvidia.com/gpu.present=true` label, but only `lab-gpu-1` reports a driver version.
+
+```bash shell="GPU node"
+kubectl get nodes -l nvidia.com/gpu.present=true -o custom-columns=NAME:.metadata.name,GPU:'.metadata.labels.nvidia\.com/gpu\.product',DRIVER:'.metadata.labels.nvidia\.com/cuda\.driver-version\.full'
+```
+
+<ExpectedOutput>
+
+```output
+NAME                GPU                     DRIVER
+lab-control-plane   NVIDIA-H100-80GB-HBM3   <none>
+lab-gpu-1           NVIDIA-<GPU-model>      615.71.09
+lab-worker-1        NVIDIA-H100-80GB-HBM3   <none>
+lab-worker-2        NVIDIA-H100-80GB-HBM3   <none>
+lab-worker-3        NVIDIA-H100-80GB-HBM3   <none>
+```
+
+</ExpectedOutput>
+
+The `MEMORY_MIB` column shows the memory of the full device. A fractional request is therefore about `gpu-fraction × MEMORY_MIB`.
+
+```bash shell="GPU memory"
+kubectl get nodes -l nvidia.com/gpu.present=true -o custom-columns='NODE:.metadata.name,PRODUCT:.metadata.labels.nvidia\.com/gpu\.product,MEMORY_MIB:.metadata.labels.nvidia\.com/gpu\.memory'
+```
+
+<ExpectedOutput>
+
+```output
+NODE                PRODUCT                 MEMORY_MIB
+lab-control-plane   NVIDIA-H100-80GB-HBM3   81920
+lab-gpu-1           NVIDIA-<GPU-model>      23034
+lab-worker-1        NVIDIA-H100-80GB-HBM3   81920
+lab-worker-2        NVIDIA-H100-80GB-HBM3   81920
+lab-worker-3        NVIDIA-H100-80GB-HBM3   81920
+```
+
+</ExpectedOutput>
+
+## 4. Annotations on fractional Pods
+
+Section 1 introduced the fractioning annotations. On a running fractional Pod, Pods that carry the **same UUID** in their `….gpus.devices` annotation share one GPU while keeping separate memory caps. First, list the fractional Pods, their fraction, and their containers.
+
+```bash shell="Fractional Pods"
+kubectl get pods -A -o json | jq -r '.items[] | select(.metadata.annotations["gpu-fraction"] != null) | [.metadata.namespace, .metadata.name, .metadata.annotations["gpu-fraction"], (.spec.containers | map(.name) | join(","))] | @tsv'
+```
+
+<ExpectedOutput>
+
+```output
+runai-interns	module-ui-tour-leader-0-0-7xk2p	0.25	leader
+runai-interns	module-ui-tour-worker-0-0-m4q9t	0.25	worker
+```
+
+</ExpectedOutput>
+
+Next, print every fractioning annotation on those Pods.
+
+```bash shell="GPU annotations"
+kubectl get pods -A -o json | jq -r '
+  .items[]
+  | select(.metadata.annotations["gpu-fraction"] != null)
+  | . as $p
+  | $p.metadata.annotations
+  | to_entries[]
+  | select(.key == "gpu-fraction" or .key == "gpu-fraction-num-devices" or .key == "runai-allocated-gpu-memory" or (.key | startswith("nvidia.com/container.")))
+  | "\($p.metadata.namespace)/\($p.metadata.name)  \(.key)=\(.value)"
+'
+```
+
+<ExpectedOutput>
+
+```output
+runai-interns/module-ui-tour-leader-0-0-7xk2p  gpu-fraction=0.25
+runai-interns/module-ui-tour-leader-0-0-7xk2p  gpu-fraction-num-devices=1
+runai-interns/module-ui-tour-leader-0-0-7xk2p  nvidia.com/container.leader.gpu-memory.request=5758Mi
+runai-interns/module-ui-tour-leader-0-0-7xk2p  nvidia.com/container.leader.gpus.devices=GPU-3f1c2a9e-7b4d-4e21-9c55-0a8d6f2b1e47
+runai-interns/module-ui-tour-leader-0-0-7xk2p  runai-allocated-gpu-memory=6038
+runai-interns/module-ui-tour-worker-0-0-m4q9t  gpu-fraction=0.25
+runai-interns/module-ui-tour-worker-0-0-m4q9t  gpu-fraction-num-devices=1
+runai-interns/module-ui-tour-worker-0-0-m4q9t  nvidia.com/container.worker.gpu-memory.request=5758Mi
+runai-interns/module-ui-tour-worker-0-0-m4q9t  nvidia.com/container.worker.gpus.devices=GPU-3f1c2a9e-7b4d-4e21-9c55-0a8d6f2b1e47
+runai-interns/module-ui-tour-worker-0-0-m4q9t  runai-allocated-gpu-memory=6038
+```
+
+</ExpectedOutput>
+
+Finally, isolate the assigned GPU of each Pod. Two Pods with one UUID and two separate caps share the same device.
+
+```bash shell="Assigned GPU"
+kubectl get pods -A -o json | jq -r '
+  .items[]
+  | select(.metadata.annotations["gpu-fraction"] != null)
+  | . as $p
+  | $p.metadata.annotations
+  | to_entries[]
+  | select(.key | endswith(".gpus.devices"))
+  | "\($p.metadata.namespace)/\($p.metadata.name) fraction=\($p.metadata.annotations["gpu-fraction"]) \(.value)"
+'
+```
+
+<ExpectedOutput>
+
+```output
+runai-interns/module-ui-tour-leader-0-0-7xk2p fraction=0.25 GPU-3f1c2a9e-7b4d-4e21-9c55-0a8d6f2b1e47
+runai-interns/module-ui-tour-worker-0-0-m4q9t fraction=0.25 GPU-3f1c2a9e-7b4d-4e21-9c55-0a8d6f2b1e47
+```
+
+</ExpectedOutput>
+
+## 5. fractiond applies the cap
+
+**fractiond** is an NRI plugin. When containerd creates a container, fractiond receives the `CreateContainer` event and logs the message `adjusting container with GPU memory config`. Each log entry contains the following values:
+
+- **`request`** and **`limit`** are in MiB. They are equal when the limit annotation is omitted.
+- **`visibleDevices`** holds the same UUID as the `….gpus.devices` annotation.
+- **`computeMode=time-slicing`** appears when the Pod has no compute-mode annotation.
+
+```bash shell="fractiond log"
+kubectl logs -n runai ds/gpu-fractioning-fractiond -c fractiond | grep 'adjusting container'
+```
+
+<ExpectedOutput>
+
+```output
+2026-12-09T11:20:41Z INFO adjusting container with GPU memory config {"pod": "runai-interns/module-ui-tour-leader-0-0-7xk2p", "container": "leader", "request": 5758, "limit": 5758, "visibleDevices": "GPU-3f1c2a9e-7b4d-4e21-9c55-0a8d6f2b1e47", "computeMode": "time-slicing"}
+2026-12-09T11:20:42Z INFO adjusting container with GPU memory config {"pod": "runai-interns/module-ui-tour-worker-0-0-m4q9t", "container": "worker", "request": 5758, "limit": 5758, "visibleDevices": "GPU-3f1c2a9e-7b4d-4e21-9c55-0a8d6f2b1e47", "computeMode": "time-slicing"}
+```
+
+</ExpectedOutput>
+
+## 6. The environment that fractiond injects
+
+The Pod spec carries workload environment variables such as `RUNAI_PROJECT`. The memory cap, however, is set on the **process** environment when the container starts. fractiond injects the following variables:
+
+- **`NVIDIA_GPU_MEMORY_REQUEST`** and **`NVIDIA_GPU_MEMORY_LIMIT`**, in MiB without a unit suffix.
+- **`CUDA_MPS_PIPE_DIRECTORY=/run/nvidia-mps`**.
+- **`NVIDIA_VISIBLE_DEVICES=void`**, because the runtime hook attaches the device instead.
+
+First, read the environment variable names declared in the Pod spec.
+
+```bash shell="Pod spec env"
+kubectl get pods -A -o json | jq -r '
+  .items[]
+  | select(.metadata.annotations["gpu-fraction"] != null)
+  | . as $p
+  | .spec.containers[]
+  | "\($p.metadata.namespace)/\($p.metadata.name) container=\(.name) spec.env=\([.env[]?.name] | join(","))"
+'
+```
+
+<ExpectedOutput>
+
+```output
+runai-interns/module-ui-tour-leader-0-0-7xk2p container=leader spec.env=RUNAI_PROJECT,RUNAI_JOB_NAME,RUNAI_JOB_UUID,POD_INDEX
+runai-interns/module-ui-tour-worker-0-0-m4q9t container=worker spec.env=RUNAI_PROJECT,RUNAI_JOB_NAME,RUNAI_JOB_UUID,POD_INDEX
+```
+
+</ExpectedOutput>
+
+Then read the environment of the running process inside each fractional container.
+
+```bash shell="Process env"
+kubectl get pods -A -o json | jq -r '
+  .items[]
+  | select(.metadata.annotations["gpu-fraction"] != null)
+  | . as $p
+  | ($p.metadata.annotations | to_entries[] | select(.key | test("^nvidia.com/container\\..+\\.gpu-memory\\.request$")) | .key | capture("nvidia.com/container\\.(?<c>.+)\\.gpu-memory\\.request").c) as $c
+  | "\($p.metadata.namespace) \($p.metadata.name) \($c)"
+' | while read -r ns pod container; do
+  echo "=== $ns/$pod ($container) ==="
+  kubectl exec -n "$ns" "$pod" -c "$container" -- sh -c 'tr "\0" "\n" < /proc/1/environ | grep -E "^(NVIDIA_GPU_MEMORY_|NVIDIA_VISIBLE_DEVICES=|CUDA_MPS_PIPE_DIRECTORY=)"'
+done
+```
+
+<ExpectedOutput>
+
+```output
+=== runai-interns/module-ui-tour-leader-0-0-7xk2p (leader) ===
+NVIDIA_VISIBLE_DEVICES=void
+NVIDIA_GPU_MEMORY_REQUEST=5758
+NVIDIA_GPU_MEMORY_LIMIT=5758
+CUDA_MPS_PIPE_DIRECTORY=/run/nvidia-mps
+=== runai-interns/module-ui-tour-worker-0-0-m4q9t (worker) ===
+NVIDIA_VISIBLE_DEVICES=void
+NVIDIA_GPU_MEMORY_REQUEST=5758
+NVIDIA_GPU_MEMORY_LIMIT=5758
+CUDA_MPS_PIPE_DIRECTORY=/run/nvidia-mps
+```
+
+</ExpectedOutput>
+
+## 7. The memory the container can see
+
+Inside the workload, `nvidia-smi` reports the cap as `memory.total`. In the driver Pod, the same UUID shows the full device memory from section 3. Read the GPU memory as each fractional container sees it.
+
+```bash shell="Workload GPU memory"
+kubectl get pods -A -o json | jq -r '
+  .items[]
+  | select(.metadata.annotations["gpu-fraction"] != null)
+  | . as $p
+  | ($p.metadata.annotations | to_entries[] | select(.key | test("^nvidia.com/container\\..+\\.gpu-memory\\.request$")) | .key | capture("nvidia.com/container\\.(?<c>.+)\\.gpu-memory\\.request").c) as $c
+  | "\($p.metadata.namespace) \($p.metadata.name) \($c)"
+' | while read -r ns pod container; do
+  echo "=== $ns/$pod ($container) ==="
+  kubectl exec -n "$ns" "$pod" -c "$container" -- nvidia-smi --query-gpu=uuid,memory.total,memory.used --format=csv
+done
+```
+
+<ExpectedOutput>
+
+```output
+=== runai-interns/module-ui-tour-leader-0-0-7xk2p (leader) ===
+uuid, memory.total [MiB], memory.used [MiB]
+GPU-3f1c2a9e-7b4d-4e21-9c55-0a8d6f2b1e47, 5758 MiB, 0 MiB
+=== runai-interns/module-ui-tour-worker-0-0-m4q9t (worker) ===
+uuid, memory.total [MiB], memory.used [MiB]
+GPU-3f1c2a9e-7b4d-4e21-9c55-0a8d6f2b1e47, 5758 MiB, 0 MiB
+```
+
+</ExpectedOutput>
+
+Compare that with the full device, as seen from the driver Pod.
+
+```bash shell="Device GPU memory"
+kubectl exec -n gpu-operator "$(kubectl get pod -n gpu-operator -l app=nvidia-driver-daemonset -o jsonpath='{.items[0].metadata.name}')" -- nvidia-smi --query-gpu=name,uuid,memory.total,memory.used --format=csv
+```
+
+<ExpectedOutput>
+
+```output
+name, uuid, memory.total [MiB], memory.used [MiB]
+NVIDIA <GPU model>, GPU-3f1c2a9e-7b4d-4e21-9c55-0a8d6f2b1e47, 23034 MiB, 1 MiB
+```
+
+</ExpectedOutput>
+
+## 8. mpsd and metricsd
+
+**mpsd** starts MPS with memory accounting enabled for every client, which appears as `mps_only=false` in its log.
+
+With **time-slicing**, compute stays on ordinary CUDA. The log shows this with `context-share default_socket=off` and `fallback to normal CUDA operation`.
+
+```bash shell="mpsd log"
+kubectl logs -n runai ds/gpu-fractioning-mpsd | grep -E 'memacct|context-share|fallback to normal|Starting MPS|mps_only'
+```
+
+<ExpectedOutput>
+
+```output
+2026-12-09T09:18:03Z INFO Starting MPS control daemon {"mps_only": false}
+2026-12-09T09:18:03Z INFO memacct enabled for all clients
+2026-12-09T11:20:41Z INFO context-share default_socket=off
+2026-12-09T11:20:41Z INFO fallback to normal CUDA operation {"computeMode": "time-slicing"}
+```
+
+</ExpectedOutput>
+
+**metricsd** listens on port `2112`. An empty response body means that no CUDA process has allocated GPU memory yet.
+
+```bash shell="metricsd"
+kubectl exec -n runai "$(kubectl get pod -n runai -l app.kubernetes.io/component=fractiond -o jsonpath='{.items[0].metadata.name}')" -c metricsd -- curl -fsS -w '\nhttp_code=%{http_code} bytes=%{size_download}\n' http://127.0.0.1:2112/metrics
+```
+
+<ExpectedOutput>
+
+```output
+
+http_code=200 bytes=0
+```
+
+</ExpectedOutput>

@@ -1,0 +1,331 @@
+---
+- name: Detect the host NVIDIA device
+  ansible.builtin.stat:
+    path: /dev/nvidia0
+  register: host_nvidia
+
+- name: Require the host NVIDIA GPU
+  ansible.builtin.assert:
+    that: host_nvidia.stat.exists
+    fail_msg: /dev/nvidia0 is missing. This lab needs a VM with one NVIDIA GPU and its kernel module loaded.
+
+- name: Add the physical GPU node and install the NVIDIA GPU Operator
+  when: not ansible_check_mode
+  block:
+    # ensure-gpu-node.py mounts nvidia-smi and the MPS binaries only when they
+    # exist on the host, so the driver has to be installed first. The script
+    # replaces a loaded module older than r615 and installs matching userspace.
+    - name: Install the NVIDIA driver on the host
+      become: true
+      ansible.builtin.command:
+        argv:
+          - bash
+          - "{{ role_path }}/files/install-gpu-userspace.sh"
+          - --version
+          - "{{ nvidia_driver_version }}"
+          - --state-dir
+          - "{{ lab_state_dir }}"
+      register: gpu_userspace
+      changed_when: "'status=changed' in gpu_userspace.stdout"
+
+    - name: Add the physical GPU node
+      become: true
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ role_path }}/files/ensure-gpu-node.py"
+          - --cluster
+          - "{{ k3d_cluster_name }}"
+          - --node
+          - "{{ k3d_gpu_node }}"
+          - --image
+          - "rancher/k3s:{{ k3s_image_tag }}"
+          - --kubeconfig
+          - "{{ lab_kubeconfig }}"
+          - --os-release
+          - "{{ gpu_os_release }}"
+          - --state-dir
+          - "{{ lab_state_dir }}"
+      register: gpu_node
+      changed_when: "'status=changed' in gpu_node.stdout"
+
+    - name: Require the physical node
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --kubeconfig
+          - "{{ lab_kubeconfig }}"
+          - get
+          - node
+          - "{{ k3d_gpu_node }}"
+          - -o
+          - jsonpath={.metadata.labels.workshop\.runai\.dev/compute}
+      register: gpu_node_class
+      changed_when: false
+      failed_when: gpu_node_class.stdout != "gpu"
+
+    - name: Create the GPU Operator namespace
+      ansible.builtin.command:
+        argv: [kubectl, create, namespace, "{{ gpu_operator_namespace }}"]
+      register: gpu_namespace
+      changed_when: gpu_namespace.rc == 0
+      failed_when: gpu_namespace.rc != 0 and "AlreadyExists" not in gpu_namespace.stderr
+
+    - name: Allow privileged GPU operands
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - label
+          - namespace
+          - "{{ gpu_operator_namespace }}"
+          - pod-security.kubernetes.io/enforce=privileged
+          - pod-security.kubernetes.io/warn=privileged
+          - --overwrite
+      register: gpu_namespace_label
+      changed_when: "'not labeled' not in gpu_namespace_label.stdout"
+
+    - name: Add the NVIDIA Helm repository
+      ansible.builtin.command:
+        argv:
+          - helm
+          - repo
+          - add
+          - nvidia
+          - https://helm.ngc.nvidia.com/nvidia
+          - --force-update
+      changed_when: false
+
+    - name: Refresh the NVIDIA Helm repository
+      ansible.builtin.command:
+        argv: [helm, repo, update, nvidia]
+      changed_when: false
+
+    - name: Install the GPU Operator
+      ansible.builtin.command:
+        argv:
+          - helm
+          - upgrade
+          - --install
+          - gpu-operator
+          - nvidia/gpu-operator
+          - --version
+          - "{{ gpu_operator_version }}"
+          - --namespace
+          - "{{ gpu_operator_namespace }}"
+          - --values
+          - "{{ role_path }}/files/values.yaml"
+          - --timeout
+          - 20m
+      changed_when: true
+
+    # The toolkit writes the runtime drop-in and leaves containerd running.
+    # K3s reads that directory only when the node process starts again, and
+    # it does not inline the drop-in into config.toml.
+    - name: Check whether K3s already imported the NVIDIA runtime
+      become: true
+      ansible.builtin.command:
+        argv:
+          - docker
+          - exec
+          - "{{ k3d_gpu_container }}"
+          - crictl
+          - info
+      register: nvidia_runtime_imported
+      changed_when: false
+      failed_when: false
+
+    - name: Reload the NVIDIA runtime on the physical node
+      when: nvidia_runtime_name not in (nvidia_runtime_imported.stdout | default(''))
+      block:
+        - name: Require the NVIDIA runtime drop-in
+          become: true
+          ansible.builtin.command:
+            argv:
+              - docker
+              - exec
+              - "{{ k3d_gpu_container }}"
+              - test
+              - -f
+              - "{{ nvidia_runtime_drop_in }}"
+          register: nvidia_drop_in
+          until: nvidia_drop_in.rc == 0
+          retries: 90
+          delay: 5
+          changed_when: false
+
+        - name: Restart the physical k3d node so K3s imports the NVIDIA runtime
+          become: true
+          ansible.builtin.command:
+            argv: [docker, restart, "{{ k3d_gpu_container }}"]
+
+        - name: Wait until the physical GPU node is Ready
+          ansible.builtin.command:
+            argv:
+              - kubectl
+              - --kubeconfig
+              - "{{ lab_kubeconfig }}"
+              - get
+              - node
+              - "{{ k3d_gpu_node }}"
+              - -o
+              - jsonpath={.status.conditions[?(@.type=='Ready')].status}
+          register: gpu_node_ready
+          until: gpu_node_ready.stdout == "True"
+          retries: 90
+          delay: 2
+          changed_when: false
+
+        - name: Confirm K3s imported the NVIDIA runtime
+          become: true
+          ansible.builtin.command:
+            argv:
+              - docker
+              - exec
+              - "{{ k3d_gpu_container }}"
+              - crictl
+              - info
+          register: nvidia_runtime_confirm
+          until: nvidia_runtime_name in (nvidia_runtime_confirm.stdout | default(''))
+          retries: 30
+          delay: 2
+          changed_when: false
+
+    - name: Wait until the physical node advertises a GPU
+      ansible.builtin.command:
+        argv:
+          - kubectl
+          - --kubeconfig
+          - "{{ lab_kubeconfig }}"
+          - get
+          - node
+          - "{{ k3d_gpu_node }}"
+          - -o
+          - json
+      register: gpu_node_status
+      until: >-
+        gpu_node_status.rc == 0
+        and (gpu_node_status.stdout | from_json).status.allocatable['nvidia.com/gpu'] | default('0') | int >= 1
+        and (gpu_node_status.stdout | from_json).metadata.labels['workshop.runai.dev/compute'] | default('') == 'gpu'
+        and (gpu_node_status.stdout | from_json).metadata.labels['nvidia.com/gpu.present'] | default('') == 'true'
+        and (gpu_node_status.stdout | from_json).metadata.labels['nvidia.com/gpu.deploy.operands'] | default('') != 'false'
+        and (gpu_node_status.stdout | from_json).metadata.labels['run.ai/simulated-gpu-node-pool'] | default('') == ''
+      retries: 360
+      delay: 5
+      changed_when: false
+
+    - name: Prove the physical node runs nvidia-smi
+      block:
+        - name: Remove a leftover nvidia-smi probe
+          ansible.builtin.command:
+            argv:
+              - kubectl
+              - --kubeconfig
+              - "{{ lab_kubeconfig }}"
+              - delete
+              - pod
+              - "{{ gpu_smoke_pod }}"
+              - -n
+              - "{{ gpu_operator_namespace }}"
+              - --ignore-not-found
+              - --wait=true
+          changed_when: false
+
+        - name: Render the nvidia-smi probe
+          ansible.builtin.template:
+            src: physical-smi.yaml.j2
+            dest: "{{ lab_workspace }}/physical-smi.yaml"
+            mode: "0644"
+
+        - name: Apply the nvidia-smi probe
+          ansible.builtin.command:
+            argv:
+              - kubectl
+              - --kubeconfig
+              - "{{ lab_kubeconfig }}"
+              - apply
+              - -f
+              - "{{ lab_workspace }}/physical-smi.yaml"
+
+        - name: Wait for the nvidia-smi probe to finish
+          ansible.builtin.command:
+            argv:
+              - kubectl
+              - --kubeconfig
+              - "{{ lab_kubeconfig }}"
+              - get
+              - pod
+              - "{{ gpu_smoke_pod }}"
+              - -n
+              - "{{ gpu_operator_namespace }}"
+              - -o
+              - jsonpath={.status.phase}
+          register: smi_phase
+          until: smi_phase.stdout in ['Succeeded', 'Failed']
+          retries: 96
+          delay: 5
+          failed_when: smi_phase.stdout != 'Succeeded'
+          changed_when: false
+
+        - name: Read nvidia-smi output
+          ansible.builtin.command:
+            argv:
+              - kubectl
+              - --kubeconfig
+              - "{{ lab_kubeconfig }}"
+              - logs
+              - "{{ gpu_smoke_pod }}"
+              - -n
+              - "{{ gpu_operator_namespace }}"
+          register: smi_logs
+          changed_when: false
+          failed_when: "'GPU' not in smi_logs.stdout"
+
+        - name: Remove the nvidia-smi probe
+          ansible.builtin.command:
+            argv:
+              - kubectl
+              - --kubeconfig
+              - "{{ lab_kubeconfig }}"
+              - delete
+              - pod
+              - "{{ gpu_smoke_pod }}"
+              - -n
+              - "{{ gpu_operator_namespace }}"
+              - --wait=true
+          changed_when: false
+      rescue:
+        - name: Collect nvidia-smi probe logs
+          ansible.builtin.command:
+            argv:
+              - kubectl
+              - --kubeconfig
+              - "{{ lab_kubeconfig }}"
+              - logs
+              - "{{ gpu_smoke_pod }}"
+              - -n
+              - "{{ gpu_operator_namespace }}"
+          register: smi_fail_logs
+          failed_when: false
+          changed_when: false
+
+        - name: Collect nvidia-smi probe events
+          ansible.builtin.command:
+            argv:
+              - kubectl
+              - --kubeconfig
+              - "{{ lab_kubeconfig }}"
+              - describe
+              - pod
+              - "{{ gpu_smoke_pod }}"
+              - -n
+              - "{{ gpu_operator_namespace }}"
+          register: smi_fail_describe
+          failed_when: false
+          changed_when: false
+
+        - name: Report the nvidia-smi probe failure
+          ansible.builtin.fail:
+            msg: >-
+              nvidia-smi did not run on {{ k3d_gpu_node }}.
+              logs: {{ smi_fail_logs.stdout | default('') }}
+              describe: {{ smi_fail_describe.stdout | default('') | truncate(2000, true, '...') }}

@@ -1,0 +1,74 @@
+---
+- name: Select the kgateway GatewayClass
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - get
+      - gatewayclass
+      - "{{ kgateway_class }}"
+      - -o
+      - jsonpath={.metadata.name}
+  register: selected_gateway_class
+  changed_when: false
+
+- name: Remember the GatewayClass
+  ansible.builtin.set_fact:
+    runai_gateway_class: "{{ selected_gateway_class.stdout }}"
+
+- name: Create the Gateway namespace
+  ansible.builtin.command:
+    argv: [kubectl, create, namespace, "{{ runai_gateway_namespace }}"]
+  register: gateway_namespace
+  changed_when: gateway_namespace.rc == 0
+  failed_when: >-
+    gateway_namespace.rc != 0 and "AlreadyExists" not in gateway_namespace.stderr
+
+- name: Apply Gateway TLS secrets
+  ansible.builtin.shell: |
+    set -euo pipefail
+    kubectl create secret tls "{{ item.name }}" \
+      --namespace "{{ runai_gateway_namespace }}" \
+      --cert "{{ item.cert }}" \
+      --key "{{ item.key }}" \
+      --dry-run=client -o yaml | kubectl apply -f -
+  args:
+    executable: /bin/bash
+  loop:
+    - name: "{{ runai_domain_tls_secret }}"
+      cert: "{{ lab_cluster_cert }}"
+      key: "{{ lab_cluster_key }}"
+    - name: "{{ runai_wildcard_tls_secret }}"
+      cert: "{{ lab_cluster_cert }}"
+      key: "{{ lab_cluster_key }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: gateway_tls_secrets
+  changed_when: >-
+    'created' in gateway_tls_secrets.stdout or
+    'configured' in gateway_tls_secrets.stdout
+
+- name: Render the Run:ai Gateway
+  ansible.builtin.template:
+    src: gateway.yaml.j2
+    dest: "{{ lab_workspace }}/runai-gateway.yaml"
+    mode: "0644"
+
+- name: Apply the Run:ai Gateway
+  ansible.builtin.command:
+    argv: [kubectl, apply, -f, "{{ lab_workspace }}/runai-gateway.yaml"]
+  register: gateway_apply
+  changed_when: >-
+    'created' in gateway_apply.stdout or
+    'configured' in gateway_apply.stdout
+
+- name: Wait for the Gateway to be Programmed
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - wait
+      - --for=condition=Programmed
+      - "gateway/{{ runai_gateway_name }}"
+      - -n
+      - "{{ runai_gateway_namespace }}"
+      - --timeout=180s
+  changed_when: false

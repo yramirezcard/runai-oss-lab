@@ -1,0 +1,74 @@
+---
+# Stage the pinned installer in the learner workspace. Prefer a vendor binary
+# already in the checkout; otherwise download RUNAI_INSTALLER_URL.
+- name: Ensure the learner workspace exists
+  ansible.builtin.file:
+    path: "{{ lab_workspace }}"
+    state: directory
+    mode: "0755"
+
+- name: Stat the staged installer
+  ansible.builtin.stat:
+    path: "{{ runai_installer_path }}"
+  register: staged_installer
+
+- name: Stat a vendor installer in the checkout
+  ansible.builtin.stat:
+    path: "{{ runai_installer_vendor_path }}"
+  register: vendor_installer
+
+- name: Copy the vendor installer into the workspace
+  ansible.builtin.copy:
+    src: "{{ runai_installer_vendor_path }}"
+    dest: "{{ runai_installer_path }}"
+    mode: "0700"
+    remote_src: true
+  when:
+    - not (staged_installer.stat.executable | default(false))
+    - vendor_installer.stat.executable | default(false)
+
+- name: Download the Run:ai installer
+  ansible.builtin.get_url:
+    url: "{{ runai_installer_url }}"
+    dest: "{{ runai_installer_path }}"
+    mode: "0700"
+    checksum: "{{ ('sha256:' + runai_installer_sha256) if runai_installer_sha256 | length > 0 else omit }}"
+  register: installer_download
+  until: installer_download is succeeded
+  retries: 3
+  delay: 5
+  ignore_errors: true
+  when:
+    - not (staged_installer.stat.executable | default(false))
+    - not (vendor_installer.stat.executable | default(false))
+    - runai_installer_url | length > 0
+
+- name: Report an installer download failure
+  ansible.builtin.fail:
+    msg: >-
+      Installer download unavailable for {{ runai_version | default('this release') }}.
+      Stage the official binary in the checkout or set RUNAI_INSTALLER_URL.
+      Do not substitute a different release silently.
+  when: installer_download is defined and installer_download is failed
+
+- name: Restat the staged installer
+  ansible.builtin.stat:
+    path: "{{ runai_installer_path }}"
+  register: staged_installer_ready
+
+- name: Verify the installer checksum
+  ansible.builtin.command:
+    argv: [sha256sum, -c, -]
+    stdin: "{{ runai_installer_sha256 }}  {{ runai_installer_path }}"
+  when:
+    - runai_installer_sha256 | length > 0
+    - staged_installer_ready.stat.executable | default(false)
+  changed_when: false
+
+- name: Probe the staged installer
+  ansible.builtin.command:
+    argv: ["{{ runai_installer_path }}", "--help"]
+  when:
+    - not ansible_check_mode
+    - staged_installer_ready.stat.executable | default(false)
+  changed_when: false

@@ -1,0 +1,420 @@
+**KAI Scheduler** is a Kubernetes-native scheduler built for AI clusters. The default Kubernetes scheduler is excellent at deciding whether one Pod can fit on one node. AI platforms usually need a wider policy view: teams share expensive GPU pools, training jobs need several workers at once, inference services need stronger priority, and distributed workloads often care about node, rack, or accelerator topology.
+
+KAI adds that platform view by scheduling through queues, PodGroups, priority classes, fairness rules, topology constraints, GPU sharing, and device claims.
+
+<KaiArchitecture />
+
+The major components are:
+
+- **Operator:** reconciles the KAI Config and SchedulingShard resources into deployments and runtime configuration.
+- **scheduler:** runs the scheduling cycle, evaluates queues and PodGroups, and selects nodes.
+- **binder:** executes the scheduler decision and handles DRA allocation details through BindRequest.
+- **podgrouper:** builds PodGroups from Pods, Jobs, JobSets, Kubeflow, Ray, Spark, and similar workload owners.
+- **admission webhooks:** validate and default KAI-owned APIs and workload metadata.
+- **queuecontroller:** maintains the queue hierarchy and resource policy.
+- **podgroupcontroller:** tracks gang and subgroup state.
+- **resourcereservation:** supports accounting for GPU sharing.
+
+## 1. Explore the installed kai-operator
+
+Query the `kai-operator` deployment.
+
+```bash shell="kai-operator"
+kubectl get deploy -n runai kai-operator
+```
+
+<ExpectedOutput>
+
+```output
+NAME           READY   UP-TO-DATE   AVAILABLE   AGE
+kai-operator   1/1     1            1           2h
+```
+
+</ExpectedOutput>
+
+List the deployments that `kai-operator` manages.
+
+```bash shell="Managed deployments"
+kubectl get deploy -n runai -l app.kubernetes.io/managed-by=kai-operator
+```
+
+<ExpectedOutput>
+
+```output
+NAME                      READY   UP-TO-DATE   AVAILABLE   AGE
+admission                 2/2     2            2           2h
+binder                    2/2     2            2           2h
+podgroup-controller       2/2     2            2           2h
+podgrouper                2/2     2            2           2h
+queue-controller          2/2     2            2           2h
+runai-scheduler-default   2/2     2            2           2h
+```
+
+</ExpectedOutput>
+
+Inspect the installed KAI custom resource definitions (CRDs).
+
+```bash shell="KAI CRDs"
+kubectl get crds | grep -E 'kai.scheduler|scheduling.run.ai'
+```
+
+<ExpectedOutput>
+
+```output
+bindrequests.scheduling.run.ai           2026-12-09T09:14:58Z
+configs.kai.scheduler                    2026-12-09T09:14:57Z
+podgroups.scheduling.run.ai              2026-12-09T09:14:58Z
+queues.scheduling.run.ai                 2026-12-09T09:14:58Z
+schedulingshards.kai.scheduler           2026-12-09T09:14:57Z
+topologies.kai.scheduler                 2026-12-09T09:14:57Z
+```
+
+</ExpectedOutput>
+
+Inspect the **KAI Config object**, the operator-managed root configuration. The Config is a cluster-scoped custom resource that describes the overall KAI installation. The operator reads its desired settings and reconciles the services that implement them.
+
+```bash shell="KAI Config"
+kubectl get config kai-config -o yaml | sed -n '1,180p'
+```
+
+<ExpectedOutput>
+
+```output
+apiVersion: kai.scheduler/v1
+kind: Config
+metadata:
+  name: kai-config
+  ...
+spec:
+  global:
+    nodePoolLabelKey: kai.scheduler/node-pool
+    replicaCount: 2
+    schedulerName: runai-scheduler
+  namespace: runai
+  ...
+status:
+  conditions:
+  - lastTransitionTime: "2026-12-09T09:16:02Z"
+    message: All KAI services are available
+    reason: Available
+    status: "True"
+    type: Available
+```
+
+</ExpectedOutput>
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+apiVersion: kai.scheduler/v1
+kind: Config
+metadata:
+  name: kai-config
+spec:
+  namespace: runai
+  global:
+    replicaCount: 2
+    schedulerName: runai-scheduler
+    nodePoolLabelKey: kai.scheduler/node-pool
+```
+
+</div>
+<div className="space-y-4">
+
+- **`namespace`**: where the operator deploys the KAI services.
+- **`replicaCount`**: the global replica setting. Compare it with the managed deployments above.
+- **`schedulerName`**: the scheduler identity that workloads use.
+- **`nodePoolLabelKey`**: the label key that distinguishes scheduling pools.
+
+</div>
+</ConfigurationColumns>
+
+<Callout type="tip" title="Troubleshooting tip">
+Read the conditions and diagnostic messages of your Config to identify installation issues.
+</Callout>
+
+```bash shell="Config conditions"
+kubectl get configs.kai.scheduler kai-config -o jsonpath='{range .status.conditions[*]}{.type}{"="}{.status}{"  reason="}{.reason}{"\n"}{.message}{"\n\n"}{end}'
+```
+
+<ExpectedOutput>
+
+```output
+Reconciled=True  reason=Reconciled
+Config reconciled successfully
+
+Available=True  reason=Available
+All KAI services are available
+
+```
+
+</ExpectedOutput>
+
+## 2. What happens inside a scheduling cycle?
+
+KAI evaluates five ordered actions during a scheduling cycle. It tries available capacity and better placement before recovering occupied resources. Follow the numbered path in the animation.
+
+<SchedulingCycle />
+
+Each action has a different purpose:
+
+- **Allocate:** place waiting workloads on available resources without evicting running work.
+- **Consolidate:** reduce fragmentation by relocating movable workloads when they can be placed again. This can temporarily evict their Pods.
+- **Reclaim:** recover borrowed, over-quota resources from eligible preemptible workloads in other queues to restore fair-share or deserved quota.
+- **Preempt:** evict eligible lower-priority, preemptible workloads within the same queue so that higher-priority work can run.
+- **StaleGangEviction:** release resources held by gangs that no longer meet their minimum running requirements, so that the group can be scheduled again.
+
+Read the recent scheduler logs for hints of scheduling decisions.
+
+```bash shell="Scheduler logs"
+kubectl logs -n runai deploy/runai-scheduler-default --tail=200
+```
+
+<ExpectedOutput>
+
+```output
+2026-12-09T11:02:14.512Z  INFO  scheduler  Start scheduling cycle  {"session": "a3f9c2"}
+2026-12-09T11:02:14.518Z  INFO  allocate   Attempting to allocate job  {"podGroup": "runai-llm/pg-llama-sft-0", "queue": "llm-fake-gpu"}
+2026-12-09T11:02:14.521Z  INFO  allocate   Pipelined job to node  {"podGroup": "runai-llm/pg-llama-sft-0", "node": "lab-worker-3"}
+2026-12-09T11:02:14.527Z  INFO  consolidate  No consolidation needed
+2026-12-09T11:02:14.530Z  INFO  scheduler  End scheduling cycle  {"session": "a3f9c2", "duration": "18ms"}
+...
+```
+
+</ExpectedOutput>
+
+## 3. Scheduling queues
+
+Queues are KAI's central resource management primitive. They turn a raw GPU pool into policy: who is guaranteed capacity, who can burst, and which work should be considered when surplus exists.
+
+Only **leaf queues** are used by workloads. Parent queues organize and divide resources among their children.
+
+<QueueBasicDiagram />
+
+A Queue is a cluster-scoped KAI object. A leaf queue names its parent and declares the resources it can use. The four-GPU quota and twelve-GPU limit in this **illustrative snapshot** are not the values of your installed queues or of the fake GPUs on the CPU nodes.
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+apiVersion: scheduling.run.ai/v2
+kind: Queue
+metadata:
+  name: research
+spec:
+  parentQueue: lab-teams
+  resources:
+    gpu:
+      quota: 4
+      limit: 12
+      overQuotaWeight: 2
+```
+
+</div>
+<div className="space-y-4">
+
+- **`quota`**: the guaranteed resource allocation. With the default reclaim policy, another queue cannot reclaim resources within this guarantee. A quota of `0` gives no guarantee, so the queue relies on surplus.
+- **`limit`**: the hard ceiling on total consumption, including borrowed capacity. The scheduler cannot exceed this value even when GPUs are idle.
+
+The gap between quota and limit is the **burst zone**: capacity that a queue may borrow while surplus exists, subject to its ancestors' limits and to node availability. That borrowed allocation can be reclaimed when another queue is below its deserved share. A quota is an entitlement, not a reservation of physical GPU memory.
+
+</div>
+</ConfigurationColumns>
+
+List the queues configured in this lab.
+
+```bash shell="Queues"
+kubectl get queues
+```
+
+<ExpectedOutput>
+
+```output
+NAME                        PRIORITY   PARENT               CHILDREN                                                     DISPLAYNAME
+default-fake-gpu                                            ["image-generation-fake-gpu","llm-fake-gpu",...]
+default-real-gpu                                            ["interns-real-gpu"]
+image-generation-fake-gpu              default-fake-gpu
+interns-real-gpu                       default-real-gpu
+llm-fake-gpu                           default-fake-gpu
+text-to-voice-fake-gpu                 default-fake-gpu
+voice-to-text-fake-gpu                 default-fake-gpu
+...
+```
+
+</ExpectedOutput>
+
+## 4. Priority classes: who runs inside a queue?
+
+Workload priority controls ordering and preemption inside one queue. The `priorityClassName` of a workload controls three things:
+
+- **Scheduling order:** higher-priority workloads are scheduled first when resources become available.
+- **Preemptibility:** by default, a priority below 100 is preemptible, and a priority of 100 or higher is non-preemptible.
+- **Preemption:** a higher-priority workload can evict a lower-priority preemptible workload to free up resources, but only within the same queue.
+
+KAI includes conventional priority values for common AI workload types. The important threshold is 100: workloads with a priority value of 100 or higher are treated as non-preemptible and can only consume in-quota resources.
+
+<PriorityClassDiagram />
+
+A PriorityClass is a cluster-scoped Kubernetes object. A workload references it by name through `spec.priorityClassName`.
+
+<ConfigurationColumns>
+<div>
+
+```yaml
+apiVersion: scheduling.k8s.io/v1
+kind: PriorityClass
+metadata:
+  name: train
+value: 50
+globalDefault: false
+description: "Preemptible training workload."
+```
+
+</div>
+<div className="space-y-4">
+
+- **`metadata.name`**: the value that Pods, Jobs, or Deployments use as `priorityClassName`.
+- **`value`**: the numeric workload priority. In this lab, `train` uses `50`, which is below the `100` non-preemptible threshold.
+- **`globalDefault`**: keep this `false` so that Pods must explicitly opt in to the class.
+
+</div>
+</ConfigurationColumns>
+
+List the priority classes installed in the cluster, together with their numeric values.
+
+```bash shell="Priority classes"
+kubectl get priorityclass
+```
+
+<ExpectedOutput>
+
+```output
+NAME                      VALUE        GLOBAL-DEFAULT   AGE   PREEMPTIONPOLICY
+build                     100          false            2h    PreemptLowerPriority
+inference                 125          false            2h    PreemptLowerPriority
+interactive-preemptible   75           false            2h    PreemptLowerPriority
+system-cluster-critical   2000000000   false            2h    PreemptLowerPriority
+system-node-critical      2000001000   false            2h    PreemptLowerPriority
+train                     50           false            2h    PreemptLowerPriority
+```
+
+</ExpectedOutput>
+
+A higher workload priority affects ordering and victim eligibility within a queue.
+
+## 5. Preemption within a queue
+
+Preemption is intra-queue enforcement. Once resources have reached a queue, workload priority decides which workloads run first and which already-running workloads can be evicted. KAI uses the workload's `priorityClassName` to decide whether it is preemptible.
+
+For preemption to occur, all of these rules must be true:
+
+| Rule | Meaning |
+|------|---------|
+| Same queue | The preemptor and the victim must belong to the same queue. Cross-queue recovery is reclaim, not preemption. |
+| Victim is preemptible | By default, the victim's priority must be below `100`. |
+| Strictly lower priority | Equal priority is not enough. The preemptor must have a higher priority than the victim. |
+| Victim is running | KAI preempts an actively running victim Pod to free the needed resource. |
+
+Preemption cannot cross queue boundaries, cannot evict non-preemptible workloads, and cannot evict workloads with equal or higher priority.
+
+<PreemptionAnimation />
+
+In the animation, an inference workload at priority `125` arrives after waiting train workloads but takes precedence over them. It can displace running train work at priority `50`, while build work at `100` remains protected. An evicted workload must restart or resume from a checkpoint; its running process does not migrate live.
+
+Inspect the current Pod priorities, phases, and node assignments in the `image-generation` project.
+
+```bash shell="Pod priorities"
+kubectl get pods -n runai-image-generation -o custom-columns='NAME:.metadata.name,PRIORITY:.spec.priorityClassName,PHASE:.status.phase,NODE:.spec.nodeName'
+```
+
+<ExpectedOutput>
+
+```output
+NAME                 PRIORITY   PHASE     NODE
+sdxl-finetune-0-0    train      Running   lab-worker-1
+image-upscaler-0-0   train      Running   lab-worker-2
+```
+
+</ExpectedOutput>
+
+## 6. Reclaim between queues
+
+Reclaim is KAI's cross-queue resource movement mechanism. Unlike intra-queue preemption, which stays inside a single queue, reclaim moves resources **between queues**. Under the default policy, it targets preemptible resources that a queue is consuming **beyond its guaranteed quota**; in-quota resources are protected.
+
+<ReclaimAnimation />
+
+Follow the two phases in the animation. First, `reclaim-low` uses all eight GPUs while `reclaim-high` is idle. When `reclaim-high` requests its four-GPU quota, four borrowed allocations are reclaimed.
+
+### Reclaim conditions
+
+KAI enforces all four conditions simultaneously before it selects a reclaim victim:
+
+| # | Condition | Explanation |
+|---|-----------|-------------|
+| 1 | **Different queue** | The victim and the requester must be in separate queues. Same-queue eviction is intra-queue preemption, not reclaim. |
+| 2 | **Preemptible workload** | The victim Pod must have a priority value below `100`. Workloads with priority `≥ 100` are non-preemptible and cannot be evicted by reclaim, even if their queue is over quota. |
+| 3 | **Victim queue above share** | The victim queue must be consuming more resources than its deserved quota or computed fair-share, depending on the active strategy. |
+| 4 | **Requester below share** | The requesting queue must be below its deserved quota or fair-share. A queue that already holds what it deserves cannot trigger reclaim. |
+
+### Reclaim strategies
+
+Both strategies move preemptible resources between queues. They differ in which line the victim queue has crossed.
+
+<ReclaimStrategies />
+
+Compare the current requested and allocated GPU totals with the queue guarantees.
+
+```bash shell="Queue usage"
+kubectl get queues \
+  -o custom-columns='NAME:.metadata.name,PARENT:.spec.parentQueue,QUOTA:.spec.resources.gpu.quota,REQUESTED-GPU-MEMORY:.status.requested.run\.ai/gpu\.memory,ALLOCATED-GPU:.status.allocated.nvidia\.com/gpu,NON-PREEMPTIBLE-GPU:.status.allocatedNonPreemptible.nvidia\.com/gpu'
+```
+
+<ExpectedOutput>
+
+```output
+NAME                        PARENT             QUOTA   REQUESTED-GPU-MEMORY   ALLOCATED-GPU   NON-PREEMPTIBLE-GPU
+default-fake-gpu            <none>             32      <none>                 30              <none>
+default-real-gpu            <none>             1       <none>                 <none>          <none>
+image-generation-fake-gpu   default-fake-gpu   12      <none>                 12              <none>
+interns-real-gpu            default-real-gpu   1       <none>                 <none>          <none>
+llm-fake-gpu                default-fake-gpu   4       <none>                 4               <none>
+text-to-voice-fake-gpu      default-fake-gpu   6       <none>                 4               <none>
+voice-to-text-fake-gpu      default-fake-gpu   10      <none>                 10              <none>
+```
+
+</ExpectedOutput>
+
+## 7. PodGroups and gang scheduling
+
+Distributed AI workloads often need several Pods to start together. If one worker starts without the others, it may waste capacity while waiting for its peers, block distributed initialization, or fail the training. Gang scheduling gives KAI a larger scheduling unit than a single Pod.
+
+<GangSchedulingAnimation />
+
+The **podgrouper** derives PodGroups from workload ownership. **`spec.minMember`** is the minimum membership needed for admission. For a batch Job or JobSet, the **`kai.scheduler/batch-min-member`** annotation can override that minimum, as in this example:
+
+```yaml
+metadata:
+  annotations:
+    kai.scheduler/batch-min-member: "4"
+```
+
+List the existing PodGroups in every namespace, with their minimum membership and queue labels.
+
+```bash shell="PodGroups"
+kubectl get podgroups.scheduling.run.ai -A -o custom-columns='NAME:.metadata.name,MIN-MEMBERS:.spec.minMember,QUEUE:.metadata.labels.runai/queue'
+```
+
+<ExpectedOutput>
+
+```output
+NAME                    MIN-MEMBERS   QUEUE
+pg-sdxl-finetune-0      1             image-generation
+pg-image-upscaler-0     1             image-generation
+pg-llama-sft-0          1             llm
+pg-keyword-spotting-0   1             voice-to-text
+pg-tts-vocoder-0        1             text-to-voice
+...
+```
+
+</ExpectedOutput>

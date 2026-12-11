@@ -1,0 +1,7 @@
+---
+- name: Restart workshop website
+  become: true
+  ansible.builtin.systemd:
+    name: runai-oss-workshop
+    daemon_reload: true
+    state: restarted

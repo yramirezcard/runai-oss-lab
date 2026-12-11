@@ -1,0 +1,29 @@
+## 1. Meet NVIDIA Run:ai
+
+NVIDIA Run:ai helps teams operate shared GPU infrastructure on Kubernetes. This open-source platform brings resource allocation, workload scheduling, and operational visibility together for development, training, and inference across on-premises and cloud environments.
+
+### What can you do with Run:ai?
+
+<RunaiFeatures />
+
+## 2. How Run:ai helps your organization
+
+<RunaiOrganization />
+
+These capabilities connect three goals: better infrastructure utilization, clearer resource ownership, and faster AI development. See NVIDIA’s [v3.0 overview](https://docs.nvidia.com/run-ai/self-hosted/v3.0/documentation/getting-started/overview) for the role-by-role guide.
+
+
+## 3. Platform Components
+
+NVIDIA Run:ai has two system components, both deployed on Kubernetes:
+
+- **Control plane:** the central management layer for projects, departments, access policies, workload submission, and monitoring. Its API gateway serves the console, API, and CLI; IAM integrates with an identity provider.
+- **Run:ai cluster:** the execution-side services for scheduling, workload management, researcher access, and metrics aggregation. They manage workloads on GPU and CPU nodes and synchronize metadata and operational metrics with the control plane over a cluster-initiated HTTPS connection.
+
+<PlatformComponents />
+
+## 4. Run:ai and related open-source projects
+
+The integrated Run:ai platform brings four modular components together. Each has a distinct responsibility, and each can also be adopted independently. Model Streamer and Grove are complementary projects in the wider ecosystem.
+
+<RunaiProjects />

@@ -1,0 +1,4 @@
+---
+# Matches cluster.name in config.yaml. The preload script also accepts the
+# sole cluster when this is empty.
+preload_cluster_name: runai-oss-lab

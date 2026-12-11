@@ -1,0 +1,197 @@
+**NVIDIA Run:ai** provides a consistent way to run development, training, and inference workloads across Kubernetes environments: on-premises, in the cloud, or across hybrid infrastructure. It combines GPU scheduling, resource management, workload orchestration, governance, and observability to help organizations share GPU resources efficiently across teams and clusters.
+
+## 1. Built on the projects you explored
+
+Run:ai uses the **four open-source projects explored in the previous lessons** as building blocks: KRM organizes resource entitlements, Workload Map describes workload structure, KAI Scheduler makes placement decisions, and GPU Fractioning Operator enforces GPU memory boundaries. Run:ai brings these capabilities together through its control plane and cluster services, and exposes them through a shared UI, CLI, and API.
+
+<RunaiModuleConnections />
+
+## 2. What Run:ai adds around the modules
+
+The platform adds the services that teams need to manage access, govern submissions, reuse workload configuration, and understand resource consumption across connected clusters.
+
+<RunaiPlatformCapabilities />
+
+## 3. Reach the control plane
+
+The NVIDIA Run:ai control plane is the centralized management interface for an organization's GPU infrastructure, including clusters in more than one location. This lab connects one cluster to that control plane. You reach it through the web UI, the API, and the CLI:
+
+- **Web UI:** inspect projects, access, policies, and workloads in the browser.
+- **CLI:** the `runai` command on this machine talks to the same control plane. The shell cells in this lesson use it.
+- **API:** the HTTP surface underneath the UI and the CLI. The Workload Management lesson uses the API to register a workload type.
+
+Sign in as the administrator created during installation. The username is the full sign-in address, read from the same objects as in the installation lesson.
+
+```bash shell="Username"
+kubectl get configmap runai-backend-tenants-manager -n runai-backend -o jsonpath='{.data.ADMIN_USERNAME}'
+```
+
+<ExpectedOutput>
+
+```output
+test@run.ai
+```
+
+</ExpectedOutput>
+
+```bash shell="Password"
+kubectl get secret runai-backend-gen-tenants-manager -n runai-backend -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d
+```
+
+<ExpectedOutput>
+
+```output
+Xk7#pQ2mVw9!rT4z
+```
+
+</ExpectedOutput>
+
+<Lane where="cli">
+
+The CLI is already installed and pointed at this control plane. Confirm the binary, then sign in with the administrator credentials above.
+
+```bash shell="CLI version"
+runai version
+```
+
+<ExpectedOutput>
+
+```output
+Version: 3.0.26
+BuildDate: 2026-11-18T10:42:07Z
+GitCommit: 8c41e9f
+GoVersion: go1.25.4
+Compiler: gc
+sdk/2.218.0
+```
+
+</ExpectedOutput>
+
+```bash shell="CLI login"
+USERNAME=$(kubectl get configmap runai-backend-tenants-manager -n runai-backend -o jsonpath='{.data.ADMIN_USERNAME}')
+PASSWORD=$(kubectl get secret runai-backend-gen-tenants-manager -n runai-backend -o jsonpath='{.data.ADMIN_PASSWORD}' | base64 -d)
+runai login user -u "$USERNAME" -p "$PASSWORD"
+```
+
+<ExpectedOutput>
+
+```output
+Logged in successfully
+```
+
+</ExpectedOutput>
+
+</Lane>
+
+<Lane where="ui">
+
+Open the same control plane in the browser and sign in with the same administrator.
+
+<AppLaunchButton label="Open the Run:ai UI" />
+
+</Lane>
+
+## 4. Identity and access: who may use a project?
+
+**Authentication** establishes who you are.
+
+**Authorization** decides what you may see or do. Run:ai supports local users, SSO through SAML, OIDC, or OpenShift, and programmatic access through service accounts.
+
+An **access rule** connects a **subject** to a **role** within a **scope**.
+
+A project quota answers how much capacity the project may use, while an access rule answers who may use or administer the project.
+
+<Lane where="cli">
+
+Confirm which identity the CLI uses.
+
+```bash shell="Who am I"
+runai whoami
+```
+
+<ExpectedOutput>
+
+```output
+User: test@run.ai
+Tenant: runai
+Control plane: https://runai.brev.cloud
+```
+
+</ExpectedOutput>
+
+List the connected clusters that this identity can see.
+
+```bash shell="Clusters"
+runai cluster list
+```
+
+<ExpectedOutput>
+
+```output
+CLUSTER         UUID                                   VERSION   STATUS      DEFAULT
+runai-oss-lab   5b2d9e71-4c8a-4f36-9d1e-7a0c3b8f6e24   3.0.26    Connected   *
+```
+
+</ExpectedOutput>
+
+List the projects available to your signed-in identity.
+
+```bash shell="Projects"
+runai project list
+```
+
+<ExpectedOutput>
+
+```output
+PROJECT            DEPARTMENT   GPU QUOTA   ALLOCATED GPUS   STATUS
+image-generation   default      12          12               Ready
+interns            default      1           0                Ready
+llm                default      4           4                Ready
+text-to-voice      default      6           4                Ready
+voice-to-text      default      10          10               Ready
+```
+
+</ExpectedOutput>
+
+<Callout type="observe">
+An administrator account may see more projects than a researcher. An empty list can mean that no projects exist in your scope, while a permission error calls for checking your access rules.
+</Callout>
+
+</Lane>
+
+<Lane where="ui">
+
+1. Open your avatar menu, then **Settings → User details**. Read your assigned roles and scopes.
+2. With administrator permissions, open **Access → Access rules**. Choose an existing rule and identify its subject, role, scope, and synchronization status.
+3. Open **Organization → Projects**, select the lab cluster, and inspect one project's department and node pool quotas. Compare its subjects with the access rules you just read.
+
+For example, an AI practitioner role scoped to `interns` grants that role's actions within the project. It does not reserve any GPUs by itself.
+
+<Callout type="observe">
+Match one project in the UI with the `runai project list` output. KRM and KAI handle the project's entitlement and allocation, while Run:ai's identity and authorization services govern access to the platform resources.
+</Callout>
+
+</Lane>
+
+## 5. Optional: Create local users and access rules
+
+Create a local user and an access rule for the **llm** project. Stay signed in as the administrator while you do this. The new user receives the **AI practitioner** role in that project. The role can create, edit, and delete workloads in the scope, and it leaves the project's GPU quota unchanged. The **llm** project uses the `runai-llm` namespace.
+
+<Lane where="ui">
+
+1. Open **Access → Users**.
+2. Click **+ NEW LOCAL USER**.
+3. Enter the email `alice@run.ai`. First name and last name are optional.
+4. Leave the email invitation unchecked. This lab does not send invitation mail.
+5. Click **CREATE**.
+6. Copy the temporary password shown on the confirmation. It is visible only this once, and the user must change it at first sign-in.
+7. Click **ADD ACCESS RULES**.
+8. Select the role **AI practitioner**.
+9. Select the **llm** project as the scope. If the picker also offers the department, choose the project so that the rule stays on **llm**.
+10. Click **SAVE RULE**, then **CLOSE**.
+
+If you closed the confirmation with **DONE** before adding the rule, select `alice@run.ai` in the users table, click **ACCESS RULES**, then **+ ACCESS RULE**, and apply the same role and project scope.
+
+Open **Access → Access rules** and find the new row. The subject is `alice@run.ai`, the role is **AI practitioner**, and the scope is the **llm** project.
+
+</Lane>

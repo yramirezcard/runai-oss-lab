@@ -1,0 +1,87 @@
+---
+- name: Stat {{ leaf_cert }}
+  ansible.builtin.stat:
+    path: "{{ leaf_cert }}"
+  register: leaf_stat
+
+- name: Check whether {{ leaf_cert }} is still valid
+  ansible.builtin.command:
+    argv: [openssl, x509, -in, "{{ leaf_cert }}", -noout, -checkend, "0"]
+  register: leaf_valid
+  failed_when: false
+  changed_when: false
+  when: leaf_stat.stat.exists
+
+- name: Issue {{ leaf_cert }}
+  when: not leaf_stat.stat.exists or leaf_valid.rc | default(1) != 0
+  block:
+    - name: Create a working directory for {{ leaf_cert }}
+      ansible.builtin.tempfile:
+        state: directory
+        suffix: runai-cert
+      register: leaf_work
+
+    - name: Write the SAN extension for {{ leaf_cert }}
+      ansible.builtin.copy:
+        dest: "{{ leaf_work.path }}/san.cnf"
+        mode: "0644"
+        content: |
+          subjectAltName = {% for san in leaf_sans %}DNS:{{ san }}{% if not loop.last %}, {% endif %}{% endfor %}
+
+          extendedKeyUsage = serverAuth
+          keyUsage = digitalSignature, keyEncipherment
+          basicConstraints = CA:FALSE
+
+    - name: Generate the key for {{ leaf_cert }}
+      ansible.builtin.command:
+        argv: [openssl, genrsa, -out, "{{ leaf_key }}", "2048"]
+
+    - name: Create the certificate request for {{ leaf_cert }}
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - req
+          - -new
+          - -key
+          - "{{ leaf_key }}"
+          - -out
+          - "{{ leaf_work.path }}/leaf.csr"
+          - -subj
+          - "/CN={{ leaf_cn }}"
+
+    - name: Sign {{ leaf_cert }}
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - x509
+          - -req
+          - -in
+          - "{{ leaf_work.path }}/leaf.csr"
+          - -CA
+          - "{{ lab_ca_cert }}"
+          - -CAkey
+          - "{{ lab_ca_key }}"
+          - -set_serial
+          - "0x{{ lookup('pipe', 'openssl rand -hex 8') }}"
+          - -out
+          - "{{ leaf_cert }}"
+          - -days
+          - "825"
+          - -sha256
+          - -extfile
+          - "{{ leaf_work.path }}/san.cnf"
+
+    - name: Restrict the key for {{ leaf_cert }}
+      ansible.builtin.file:
+        path: "{{ leaf_key }}"
+        mode: "0600"
+
+    - name: Verify {{ leaf_cert }} against the lab CA
+      ansible.builtin.command:
+        argv: [openssl, verify, -CAfile, "{{ lab_ca_cert }}", "{{ leaf_cert }}"]
+      changed_when: false
+
+    - name: Remove the working directory for {{ leaf_cert }}
+      ansible.builtin.file:
+        path: "{{ leaf_work.path }}"
+        state: absent

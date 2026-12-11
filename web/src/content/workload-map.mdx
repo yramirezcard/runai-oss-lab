@@ -1,0 +1,289 @@
+A scheduler, dashboard, or policy engine asks the same questions about every workload type:
+
+- Where is the Pod template?
+- How many copies exist?
+- Which Pods must be placed together?
+- Which condition means that the workload is running?
+
+A researcher can submit a training Job today and a distributed inference workload tomorrow. Both need Pods, replicas, and status, but each Kubernetes API puts that information in different fields. How can a platform understand the APIs of different workloads without adding special code for every workload type?
+
+**Workload Map** describes the structure of Kubernetes workloads. Its **Karta** definitions tell a consumer where to find Pod templates, replica counts, roles, and status. Workload-specific knowledge lives in the definition, rather than in a separate parser inside every tool.
+
+<WorkloadMapContract />
+
+## 1. Where Workload Map fits
+
+- **KRM** provides the team, queue, and placement context.
+- **Workload Map** describes what makes up a workload.
+- **KAI Scheduler** uses workload grouping and scheduling policy to place the workload's Pods.
+
+<WorkloadMapLayers />
+
+A **Karta describes a workload type**, such as Job or LeaderWorkerSet. It is shared across all workloads of that type; it is not a separate object created for every research job. **The workload's own controller still creates and manages its Pods.**
+
+## 2. Explore the installed karta-operator
+
+Query the `karta-operator` deployment.
+
+```bash shell="karta-operator"
+kubectl get deploy -n runai karta-operator
+```
+
+<ExpectedOutput>
+
+```output
+NAME             READY   UP-TO-DATE   AVAILABLE   AGE
+karta-operator   1/1     1            1           2h
+```
+
+</ExpectedOutput>
+
+## 3. Discover the Karta definitions available in this environment
+
+List the Karta definitions stored in the cluster.
+
+```bash shell="Karta definitions"
+kubectl get kartas.run.ai
+```
+
+<ExpectedOutput>
+
+```output
+NAME                                               AGE
+krt-v1-apps-deployment                             2h
+krt-v1-apps-statefulset                            2h
+krt-v1-batch-job                                   2h
+krt-v1-kubeflow-org-pytorchjob                     2h
+krt-v1-leaderworkerset-x-k8s-io-leaderworkerset    2h
+krt-v1-ray-io-raycluster                           2h
+krt-v1-ray-io-rayjob                               2h
+...
+```
+
+</ExpectedOutput>
+
+## 4. Explore an existing Karta (LeaderWorkerSet)
+
+This section uses **krt-v1-leaderworkerset-x-k8s-io-leaderworkerset**, the lab's installed Karta for LeaderWorkerSet (LWS).
+
+A LeaderWorkerSet is one Kubernetes object that stands for several identical groups.
+
+In the example below, `spec.replicas: 2` means two groups, and `leaderWorkerTemplate.size: 2` means two Pods in each group: **one leader and one worker**. The leader template, the worker template, the `group-index` label, and the conditions that mean the workload is running all live in fields that only this API knows.
+
+<WorkloadMapTree />
+
+The commands below read the LeaderWorkerSet Karta definition and explain the [core concepts](https://github.com/dsx-ai-factory/workload-map/blob/f5c1fdf4b80624f139a5dd0bd3d0043e036e1705/docs/about/core-concepts.mdx) used to describe such workloads.
+
+### Root and child components
+
+<ConfigurationColumns>
+<div>
+
+```bash shell="Components"
+kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset -o yaml \
+  | yq '.spec.structureDefinition | {"root": .rootComponent | pick(["name", "kind"]), "children": [.childComponents[] | pick(["name", "kind", "ownerRef"])]}'
+```
+
+<ExpectedOutput>
+
+```output
+root:
+  name: leaderworkerset
+  kind:
+    group: leaderworkerset.x-k8s.io
+    version: v1
+    kind: LeaderWorkerSet
+children:
+  - name: leader
+    kind:
+      group: apps
+      version: v1
+      kind: StatefulSet
+    ownerRef: leaderworkerset
+  - name: worker
+    kind:
+      group: apps
+      version: v1
+      kind: StatefulSet
+    ownerRef: leader
+```
+
+</ExpectedOutput>
+
+</div>
+<div>
+
+- The root identifies the workload API by group, version, and kind.
+
+- Each child is a resource that the root component owns, such as a Job or a StatefulSet.
+
+</div>
+</ConfigurationColumns>
+
+### Pod templates and scale
+
+<ConfigurationColumns>
+<div>
+
+```bash shell="Templates and scale"
+kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset -o yaml \
+  | yq '[.spec.structureDefinition | (.rootComponent, .childComponents[]?) | pick(["name", "specDefinition", "scaleDefinition"])]'
+```
+
+<ExpectedOutput>
+
+```output
+- name: leaderworkerset
+  scaleDefinition:
+    replicasPath: .spec.leaderWorkerTemplate.size
+- name: leader
+  specDefinition:
+    podTemplateSpecPath: .spec.leaderWorkerTemplate.leaderTemplate
+  scaleDefinition:
+    replicasPath: .spec.replicas
+- name: worker
+  specDefinition:
+    podTemplateSpecPath: .spec.leaderWorkerTemplate.workerTemplate
+  scaleDefinition:
+    replicasPath: .spec.replicas * (.spec.leaderWorkerTemplate.size - 1)
+```
+
+</ExpectedOutput>
+
+</div>
+<div>
+
+- `specDefinition` locates a Pod template. The leader and the worker each have their own path.
+
+- `scaleDefinition` reads the desired counts:
+    - The group uses `leaderWorkerTemplate.size`.
+    - The leader uses `spec.replicas`.
+    - The worker count is the number of groups multiplied by the group size minus one.
+
+</div>
+</ConfigurationColumns>
+
+### Roles, instances, and repeated groups
+
+<ConfigurationColumns>
+<div>
+
+```bash shell="Pod selectors"
+kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset -o yaml \
+  | yq '[.spec.structureDefinition | (.rootComponent, .childComponents[]?) | pick(["name", "podSelector"])]'
+```
+
+<ExpectedOutput>
+
+```output
+- name: leaderworkerset
+  podSelector:
+    componentTypeSelector:
+      keyPath: .metadata.labels["leaderworkerset.sigs.k8s.io/name"]
+- name: leader
+  podSelector:
+    componentInstanceSelector:
+      keyPath: .metadata.labels["leaderworkerset.sigs.k8s.io/group-index"]
+      value: "0"
+- name: worker
+  podSelector:
+    componentInstanceSelector:
+      keyPath: .metadata.labels["leaderworkerset.sigs.k8s.io/worker-index"]
+```
+
+</ExpectedOutput>
+
+</div>
+<div>
+
+- A component instance is a distinct role with its own spec. A repeated group is a copy of the same structure.
+
+- Selector paths read **Pod** labels or annotations.
+
+</div>
+</ConfigurationColumns>
+
+### Workload status and lifecycle
+
+<ConfigurationColumns>
+<div>
+
+```bash shell="Status definition"
+kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset -o yaml \
+  | yq '.spec.structureDefinition.rootComponent.statusDefinition'
+```
+
+<ExpectedOutput>
+
+```output
+conditionsDefinition:
+  path: .status.conditions
+  typeFieldName: type
+  statusFieldName: status
+  messageFieldName: message
+  reasonFieldName: reason
+statusMappings:
+  running:
+    - byConditions:
+        - type: Available
+          status: "True"
+  initializing:
+    - byConditions:
+        - type: Progressing
+          status: "True"
+  failed:
+    - byConditions:
+        - type: Failed
+          status: "True"
+```
+
+</ExpectedOutput>
+
+</div>
+<div>
+
+- The root must explain how native workload status maps to common states.
+
+- If present, `suspendDefinition` provides native suspend and resume operations.
+
+</div>
+</ConfigurationColumns>
+
+### Scheduling instructions
+
+<ConfigurationColumns>
+<div>
+
+```bash shell="Optimization instructions"
+kubectl get kartas.run.ai krt-v1-leaderworkerset-x-k8s-io-leaderworkerset -o yaml   | yq '.spec.optimizationInstructions'
+```
+
+<ExpectedOutput>
+
+```output
+gangScheduling:
+  podSets:
+    - name: group
+      members:
+        - componentName: leader
+        - componentName: worker
+      groupByKeyPaths:
+        - .metadata.labels["leaderworkerset.sigs.k8s.io/name"]
+        - .metadata.labels["leaderworkerset.sigs.k8s.io/group-index"]
+```
+
+</ExpectedOutput>
+
+</div>
+<div>
+
+- Gang instructions describe the grouping for a consumer. Pods that share the LeaderWorkerSet name and the same `group-index` form one gang, matching the tree above.
+
+</div>
+</ConfigurationColumns>
+
+## 5. Enabling a new workload type
+
+This lesson read a Karta that is already installed. Adding a type that the cluster does not know yet takes three parts: a Karta for the API, workload type registration, and the installation of that type's own controller.
+
+The [Workload Management](/learn/workload-management) lesson does that for JobSet, and then shows how to submit a sample JobSet workload through Run:ai.

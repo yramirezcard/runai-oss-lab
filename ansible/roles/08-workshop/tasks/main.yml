@@ -1,0 +1,59 @@
+---
+- name: Install locked website dependencies
+  ansible.builtin.command:
+    argv: [npm, ci, --include=dev]
+    chdir: "{{ repo_root }}/web"
+  environment:
+    PATH: "/usr/bin:{{ lookup('env', 'PATH') }}"
+  changed_when: true
+
+- name: Build the production website
+  ansible.builtin.command:
+    argv: [npm, run, build]
+    chdir: "{{ repo_root }}/web"
+  environment:
+    PATH: "/usr/bin:{{ lookup('env', 'PATH') }}"
+  changed_when: true
+  notify: Restart workshop website
+
+- name: Locate Node.js for the systemd service
+  ansible.builtin.command: readlink -f /usr/bin/node
+  register: node_binary
+  changed_when: false
+
+- name: Configure the website environment
+  become: true
+  ansible.builtin.template:
+    src: workshop.env.j2
+    dest: /etc/runai-workshop.env
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart workshop website
+
+- name: Configure the website service
+  become: true
+  ansible.builtin.template:
+    src: workshop.service.j2
+    dest: /etc/systemd/system/runai-oss-workshop.service
+    mode: "0644"
+  notify: Restart workshop website
+
+- name: Activate the website build and service changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Ensure the website is enabled and started
+  become: true
+  ansible.builtin.systemd:
+    name: runai-oss-workshop
+    enabled: true
+    state: started
+
+- name: Wait for the local workshop HTTP listener
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ workshop_port }}/"
+    status_code: 200
+  register: workshop_http
+  retries: 60
+  delay: 2
+  until: workshop_http.status | default(0) == 200
