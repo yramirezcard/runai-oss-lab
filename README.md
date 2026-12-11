@@ -81,7 +81,7 @@ Each setting comes from one place. When a setting appears in more than one sourc
 | `08-workshop` | `workshop` | Website build and its systemd service |
 | `09-runai` | `runai` | Run:ai installation from `config.yaml`, post-install cluster settings, and the Kubeflow Training Operator |
 | `10-runai-cli` | `runai-cli` | The `runai` researcher CLI for the learner |
-| `11-workload-preload` | `workload-preload` | Node pools, five projects, and thirteen sample trainings |
+| `11-workload-preload` | `workload-preload` | Node pools, five projects, thirteen sample trainings, and one `dev-workspace` workspace |
 
 After one full run, repeat a single role by passing its tag, for example:
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create the workshop node pools, projects, and sample trainings.
+"""Create the workshop node pools, projects, and sample workloads.
 
 Learners have not signed in, so no application client id or secret exists.
 The installer stores the platform admin username on the tenants-manager
@@ -14,13 +14,13 @@ onto the fake-gpu quotas by size:
   project 3, 10 GPU  -> voice-to-text
   project 4,  4 GPU  -> text-to-voice
 
-interns keeps one GPU on the real-gpu pool and has no sample training, so
-the physical GPU stays free for the UI exercise. Projects receive quota only
-on that one pool and use the same pool as defaultNodePools: the training
-projects default to fake-gpu, and interns defaults to real-gpu. GPU limit -1
-with a positive over-quota weight allows over-quota. The control plane still
-stores a zero-GPU row for every other pool, including default. Each training
-also names its pool.
+interns keeps one GPU on the real-gpu pool and runs a 0.5 GPU workspace so
+the physical GPU is used for the fractioning lesson while half a GPU stays
+free. Projects receive quota only on that one pool and use the same pool as
+defaultNodePools: the training projects default to fake-gpu, and interns
+defaults to real-gpu. GPU limit -1 with a positive over-quota weight allows
+over-quota. The control plane still stores a zero-GPU row for every other
+pool, including default. Each workload also names its pool.
 """
 
 import argparse
@@ -40,6 +40,7 @@ ADMIN_CONFIGMAP = "runai-backend-tenants-manager"
 ADMIN_SECRET = "runai-backend-gen-tenants-manager"
 IMAGE = "runai.jfrog.io/demo/quickstart-demo"
 UTILIZATION = "86-96"
+WORKSPACE_ENVIRONMENT = "jupyter-scipy"
 
 NODE_POOLS = (
     {"name": "fake-gpu", "label_value": "cpu"},
@@ -68,6 +69,13 @@ WORKLOADS = (
     {"name": "tts-voice-clone", "project": "text-to-voice", "gpu": 1},
     {"name": "tts-prosody", "project": "text-to-voice", "gpu": 1},
     {"name": "tts-multispeaker", "project": "text-to-voice", "gpu": 1},
+    {
+        "name": "dev-workspace",
+        "project": "interns",
+        "gpu": 0.5,
+        "kind": "workspace",
+        "environment": WORKSPACE_ENVIRONMENT,
+    },
 )
 
 
@@ -165,6 +173,10 @@ def _number(value):
     return None if value is None else float(value)
 
 
+def workload_kind(workload):
+    return workload.get("kind", "training")
+
+
 def workload_body(workload, project_id, cluster_id, pool_name):
     return {
         "name": workload["name"],
@@ -182,6 +194,76 @@ def workload_body(workload, project_id, cluster_id, pool_name):
             "nodePools": [pool_name],
         },
     }
+
+
+def exposed_urls(environment):
+    urls = []
+    for connection in (environment.get("spec") or {}).get("connections") or []:
+        info = connection.get("internalToolInfo") or {}
+        port = info.get("containerPort")
+        if not port:
+            continue
+        if info.get("connectionType") not in (None, "ExternalUrl"):
+            continue
+        urls.append(
+            {
+                "container": port,
+                "toolName": connection.get("name") or "Jupyter",
+                "toolType": info.get("toolType") or "jupyter-notebook",
+            }
+        )
+    return urls
+
+
+def workspace_body(workload, project_id, cluster_id, pool_name, environment):
+    meta = environment.get("meta") or {}
+    spec = environment.get("spec") or {}
+    body = {
+        "name": workload["name"],
+        "projectId": str(project_id),
+        "clusterId": cluster_id,
+        "assets": {
+            "environment": {
+                "id": meta["id"],
+                "name": meta["name"],
+            }
+        },
+        "spec": {
+            "image": spec["image"],
+            "imagePullPolicy": spec.get("imagePullPolicy") or "IfNotPresent",
+            "compute": {
+                "gpuDevicesRequest": 1,
+                "gpuRequestType": "portion",
+                "gpuPortionRequest": workload["gpu"],
+                "cpuCoreRequest": 0.1,
+            },
+            "nodePools": [pool_name],
+        },
+    }
+    if spec.get("command"):
+        body["spec"]["command"] = spec["command"]
+    if spec.get("args"):
+        body["spec"]["args"] = spec["args"]
+    urls = exposed_urls(environment)
+    if urls:
+        body["spec"]["exposedUrls"] = urls
+    return body
+
+
+def environment_asset(client, name):
+    query = urllib.parse.urlencode({"name": name})
+    payload = client.call("GET", f"/api/v1/asset/environment?{query}")
+    if not isinstance(payload, dict):
+        raise SystemExit(f"environment {name} was not returned by /api/v1/asset/environment")
+    for entry in payload.get("entries") or []:
+        meta = entry.get("meta") or {}
+        spec = entry.get("spec") or {}
+        if meta.get("name") != name:
+            continue
+        if not meta.get("id") or not spec.get("image"):
+            raise SystemExit(f"environment {name} is incomplete")
+        return entry
+    raise SystemExit(f"environment {name} was not returned by /api/v1/asset/environment")
 
 
 def pool_nodes(pool):
@@ -579,7 +661,11 @@ def gpu_request(workload):
     if gpu.get("request") is not None:
         return gpu["request"]
     compute = (workload.get("spec") or {}).get("compute") or {}
-    return compute.get("gpuDevicesRequest")
+    portion = compute.get("gpuPortionRequest")
+    devices = compute.get("gpuDevicesRequest")
+    if portion is not None:
+        return (devices or 1) * portion
+    return devices
 
 
 def requested_pools(workload):
@@ -588,11 +674,32 @@ def requested_pools(workload):
     return (workload.get("spec") or {}).get("nodePools")
 
 
-def ensure_workloads(client, cluster_id, projects, pools_by_project):
+def workload_path(kind):
+    if kind == "workspace":
+        return "/api/v1/workloads/workspaces"
+    if kind == "training":
+        return "/api/v1/workloads/trainings"
+    raise SystemExit(f"unsupported workload kind {kind}")
+
+
+def create_workload(client, spec, body):
+    path = workload_path(workload_kind(spec))
+    try:
+        return client.call("POST", path, body, ok=(200, 201, 202))
+    except ApiError as exc:
+        if workload_kind(spec) == "workspace" and "assets" in body and exc.status == 400:
+            fallback = dict(body)
+            fallback.pop("assets", None)
+            return client.call("POST", path, fallback, ok=(200, 201, 202))
+        raise
+
+
+def ensure_workloads(client, cluster_id, projects, pools_by_project, environments):
     listed = client.list_collection("/api/v1/workloads", "workloads")
     by_name = {workload.get("name"): workload for workload in listed}
     for spec in WORKLOADS:
         project = projects[spec["project"]]
+        kind = workload_kind(spec)
         current = by_name.get(spec["name"])
         if current is not None:
             project_id = str(current.get("projectId") or "")
@@ -601,19 +708,35 @@ def ensure_workloads(client, cluster_id, projects, pools_by_project):
                     f"workload {spec['name']} belongs to project {project_id}, "
                     f"expected {project['id']}"
                 )
-            print(f"{spec['name']} action=unchanged project={spec['project']} gpu={spec['gpu']}")
+            print(
+                f"{spec['name']} action=unchanged kind={kind} "
+                f"project={spec['project']} gpu={spec['gpu']}"
+            )
             continue
-        client.call(
-            "POST",
-            "/api/v1/workloads/trainings",
-            workload_body(spec, project["id"], cluster_id, pools_by_project[spec["project"]]),
-            ok=(200, 201, 202),
+        pool_name = pools_by_project[spec["project"]]
+        if kind == "workspace":
+            body = workspace_body(
+                spec, project["id"], cluster_id, pool_name, environments[spec["environment"]]
+            )
+        else:
+            body = workload_body(spec, project["id"], cluster_id, pool_name)
+        create_workload(client, spec, body)
+        print(
+            f"{spec['name']} action=created kind={kind} "
+            f"project={spec['project']} gpu={spec['gpu']}"
         )
-        print(f"{spec['name']} action=created project={spec['project']} gpu={spec['gpu']}")
+
+
+def workload_is_ready(spec, workload):
+    """Trainings may finish. The workspace must stay Running for the lab."""
+    phase = workload.get("phase")
+    if workload_kind(spec) == "workspace":
+        return phase == "Running"
+    return phase in ("Running", "Completed")
 
 
 def wait_for_running(client, attempts, delay):
-    names = {spec["name"] for spec in WORKLOADS}
+    specs = {spec["name"]: spec for spec in WORKLOADS}
 
     def probe():
         listed = {
@@ -621,28 +744,27 @@ def wait_for_running(client, attempts, delay):
             for workload in client.list_collection("/api/v1/workloads", "workloads")
         }
         problems = []
-        for name in sorted(names):
+        for name, spec in sorted(specs.items()):
             workload = listed.get(name)
             if workload is None:
                 problems.append(f"{name} missing")
                 continue
-            phase = workload.get("phase")
-            if phase != "Running":
-                problems.append(f"{name} {phase}")
+            if not workload_is_ready(spec, workload):
+                problems.append(f"{name} {workload.get('phase')}")
         if problems:
             return False, "; ".join(problems)
-        return True, "running"
+        return True, "ready"
 
-    wait_until("sample trainings Running", attempts, delay, probe)
+    wait_until("sample workloads ready", attempts, delay, probe)
 
 
-def workload_record(client, workload):
+def workload_record(client, workload, kind="training"):
     if gpu_request(workload) is not None and requested_pools(workload) is not None:
         return workload
     workload_id = workload.get("id")
     if not workload_id:
         return workload
-    detail = client.call("GET", f"/api/v1/workloads/trainings/{workload_id}")
+    detail = client.call("GET", f"{workload_path(kind)}/{workload_id}")
     if isinstance(detail, dict) and detail.get("spec"):
         merged = dict(workload)
         merged["spec"] = detail["spec"]
@@ -697,15 +819,26 @@ def verify(client, cluster_id, kubeconfig):
         workload.get("name"): workload
         for workload in client.list_collection("/api/v1/workloads", "workloads")
     }
+    environments = {}
     for spec in WORKLOADS:
+        if workload_kind(spec) != "workspace":
+            continue
+        name = spec["environment"]
+        if name not in environments:
+            environments[name] = environment_asset(client, name)
+    for spec in WORKLOADS:
+        kind = workload_kind(spec)
         workload = workloads.get(spec["name"])
         project = projects.get(spec["project"])
         if workload is None:
             problems.append(f"workload {spec['name']} missing")
             continue
-        workload = workload_record(client, workload)
+        workload = workload_record(client, workload, kind)
         if project and str(workload.get("projectId")) != str(project.get("id")):
             problems.append(f"workload {spec['name']} project {workload.get('projectId')}")
+        listed_type = (workload.get("type") or "").lower()
+        if listed_type and listed_type != kind:
+            problems.append(f"workload {spec['name']} type {workload.get('type')}")
         requested = gpu_request(workload)
         if requested is None or _number(requested) != _number(spec["gpu"]):
             problems.append(f"workload {spec['name']} gpu {requested}")
@@ -714,7 +847,11 @@ def verify(client, cluster_id, kubeconfig):
         if node_pools != [expected_pool]:
             problems.append(f"workload {spec['name']} nodePools {node_pools}")
         images = workload.get("images") or []
-        if images and IMAGE not in images:
+        if kind == "workspace":
+            expected_image = (environments[spec["environment"]].get("spec") or {}).get("image")
+        else:
+            expected_image = IMAGE
+        if images and expected_image not in images:
             problems.append(f"workload {spec['name']} images {images}")
     if problems:
         raise SystemExit("preload verification failed: " + "; ".join(problems))
@@ -743,8 +880,18 @@ def run(args):
         if project.get("clusterId") == cluster_id and project["name"] in projects
     }
     pools_by_project = {spec["name"]: spec["pool"] for spec in PROJECTS}
-    ensure_workloads(client, cluster_id, fresh, pools_by_project)
-    wait_for_running(client, max(args.attempts, 60), args.delay)
+    environments = {}
+    for spec in WORKLOADS:
+        if workload_kind(spec) != "workspace":
+            continue
+        name = spec["environment"]
+        if name in environments:
+            continue
+        environments[name] = environment_asset(client, name)
+        image = environments[name]["spec"]["image"]
+        print(f"{name} action=found kind=environment image={image}")
+    ensure_workloads(client, cluster_id, fresh, pools_by_project, environments)
+    wait_for_running(client, max(args.attempts, 90), args.delay)
     verify(client, cluster_id, args.kubeconfig)
     print(
         f"preload status=ok pools={len(NODE_POOLS)} "

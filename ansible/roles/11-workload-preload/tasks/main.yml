@@ -7,7 +7,7 @@
       - lab_kubeconfig | length > 0
     fail_msg: Run scripts/brev-setup.sh so RUNAI_URL, LAB_CWD, and the kubeconfig are loaded.
 
-- name: Preload node pools, project quotas, and sample trainings
+- name: Preload node pools, project quotas, and sample workloads
   when: not ansible_check_mode
   ansible.builtin.command:
     argv:

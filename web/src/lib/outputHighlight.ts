@@ -10,6 +10,7 @@ export type OutputKind = "yaml" | "json" | "table" | "text";
 const OK = new Set([
   "Running",
   "Succeeded",
+  "SUCCESS",
   "Completed",
   "Complete",
   "Ready",

@@ -1,5 +1,4 @@
-import { Cpu, Crosshair, ShieldCheck, Code2, type LucideIcon } from "lucide-react";
-import { CodeBlockClient } from "./CodeBlockClient";
+import { Cpu, Crosshair, ShieldCheck, type LucideIcon } from "lucide-react";
 
 // Sources: GPU Fractioning Operator, slide "Which mode to pick".
 // https://docs.google.com/presentation/d/1zibwgM7-mLjuAdFNi9PN0th8oyCjJPQ38smnqAf5VbA/edit?slide=id.h3f66a1472cf2f839_0_1169
@@ -9,7 +8,6 @@ const modes = [
   {
     title: "Time slicing",
     badge: "Default",
-    annotation: "time-slicing",
     behavior: ["Workloads take turns using the GPU’s compute resources.", "Omitting the compute-mode annotation selects this mode."],
     fit: ["Notebooks and interactive development.", "Inference that can tolerate delays or idles between requests."],
     isolation: ["Separate workload fault domains: an application failure does not normally stop neighboring workloads.", "GPU-wide failures can still affect them."],
@@ -18,7 +16,6 @@ const modes = [
   {
     title: "SM sharing",
     badge: "Opt-in",
-    annotation: "sm-sharing",
     behavior: ["MPS runs workloads concurrently across the GPU’s streaming multiprocessors (SMs).", "Select sm-sharing explicitly to opt in."],
     fit: ["Latency-sensitive inference and continuous GPU work.", "Distributed jobs across multiple GPUs or Pods."],
     isolation: ["Clients of the shared MPS server share a fault domain.", "A fatal GPU fault can interrupt neighboring clients despite their separate memory caps."],
@@ -58,25 +55,17 @@ function ModeDetails({ icon: Icon, title, points }: { icon: LucideIcon; title: s
 export function GpuComputeSharingModes() {
   return (
     <div className="not-prose my-7 grid gap-4 md:grid-cols-2">
-      {modes.map(({ title, badge, annotation, behavior, fit, isolation, concurrent }) => (
+      {modes.map(({ title, badge, behavior, fit, isolation, concurrent }) => (
         <section key={title} aria-label={title} className="flex min-w-0 flex-col rounded-2xl border border-[var(--color-line)] bg-[var(--color-bg-2)] p-4 sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-lg font-bold text-[var(--color-fg)]">{title}</h3>
             <span className="rounded-full border border-[var(--color-kai-dim)] bg-[var(--color-chip-bg)] px-3 py-1 text-xs font-semibold text-[var(--color-chip-fg)]">{badge}</span>
           </div>
           <ComputeTimeline concurrent={concurrent} />
-          <div className="mb-5 space-y-5 text-sm leading-relaxed text-[var(--color-fg-dim)]">
+          <div className="space-y-5 text-sm leading-relaxed text-[var(--color-fg-dim)]">
             <ModeDetails icon={Cpu} title="How compute is shared" points={behavior} />
             <ModeDetails icon={Crosshair} title="A good fit for" points={fit} />
             <ModeDetails icon={ShieldCheck} title="Fault isolation" points={isolation} />
-          </div>
-          <div className="mt-auto border-t border-[var(--color-line)] pt-4">
-            <h4 className="flex items-center gap-2 text-sm font-semibold text-[var(--color-fg)]"><Code2 size={17} aria-hidden="true" className="text-[var(--color-kai-bright)]" />Pod annotations · app</h4>
-            <CodeBlockClient lang="yaml" code={`metadata:
-  annotations:
-    nvidia.com/container.app.gpu-memory.request: 8Gi
-    nvidia.com/container.app.gpu-memory.limit: 16Gi
-    nvidia.com/container.app.gpu-compute.mode: ${annotation}`} />
           </div>
         </section>
       ))}
