@@ -20,7 +20,7 @@ cp .env.example .env    # set RUNAI_DOMAIN and RUNAI_URL if you do not use the d
 ./scripts/brev-setup.sh
 ```
 
-Setup can take an hour or more on a cold VM; most of that time is the Run:ai installation. Output streams to the terminal and to `~/setup.log`. When it finishes, open port 3000 in the browser. See [Brev launch configuration](brev/launchable.md) for the port exposure and pre-class checks.
+Setup can take an hour or more on a cold VM; most of that time is the Run:ai installation. The script runs roles `00`–`08` in the foreground, then returns and leaves roles `09`–`11` running in the `runai-oss-setup` systemd unit. Output streams to the terminal, to `journalctl -u runai-oss-setup` for the background roles, and to `~/setup.log` for both. When the script returns, open port 3000 in the browser. Run:ai is ready when `systemctl status runai-oss-setup` shows `active (exited)`; `failed` means you should check the log and rerun `./scripts/brev-setup.sh --tags runai,runai-cli,workload-preload`. To run every role in the foreground instead, pass `--tags all`. See [Brev launch configuration](brev/launchable.md) for the port exposure and pre-class checks.
 
 To preview the lessons on your own computer without a cluster, use Node.js 22 and run:
 

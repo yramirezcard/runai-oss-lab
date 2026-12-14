@@ -15,7 +15,7 @@ This repository is a launchable package, not a published Brev launchable URL.
 
 ## Before learners arrive
 
-1. Confirm that `./scripts/brev-setup.sh` exited with status 0.
+1. Confirm that `./scripts/brev-setup.sh` exited with status 0 and that `systemctl status runai-oss-setup` shows `active (exited)`. The Brev build finishes before the Run:ai roles, which keep running in that unit; follow them with `journalctl -fu runai-oss-setup`.
 2. Confirm that the website survives a reboot (`systemctl status runai-oss-workshop`).
 3. In the embedded terminal, confirm the working directory and `kubectl get nodes`: four CPU nodes and `lab-gpu-1`.
 4. Confirm that each CPU node advertises eight fake GPUs and `lab-gpu-1` advertises one real GPU.

@@ -185,6 +185,8 @@ uninstall_host_k3s() {
 }
 
 stop_website() {
+    sudo systemctl stop runai-oss-setup.service >/dev/null 2>&1 || true
+    sudo systemctl reset-failed runai-oss-setup.service >/dev/null 2>&1 || true
     if [[ -f /etc/systemd/system/runai-oss-workshop.service ]]; then
         sudo systemctl disable --now runai-oss-workshop.service
         sudo rm -f /etc/systemd/system/runai-oss-workshop.service
