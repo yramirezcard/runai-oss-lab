@@ -7,7 +7,7 @@ This repository is a launchable package, not a published Brev launchable URL.
 - Runtime: full VM, Ubuntu 22.04 or 24.04 **amd64**, systemd; no nested VM required.
 - Hardware: **one NVIDIA GPU** with its kernel module loaded (`/dev/nvidia0` present), 24 vCPU / 64 GB RAM minimum; recommend 32 vCPU / 96 GB RAM, 250 GB disk, at least 180 GiB free. Setup installs driver 615.71.09 (kernel module when the loaded driver is older than r615, plus userspace), the Container Toolkit, and GPU Operator itself. The GPU Operator does not manage the driver.
 - User: `ubuntu`, with passwordless sudo, and cgroup v2.
-- Setup command: paste **`brev/setup-script.sh`** into the Brev console, not `scripts/brev-setup.sh`. The wrapper finds the clone, writes `.env`, starts `./scripts/brev-setup.sh` in the `runai-oss-setup` systemd unit with `--no-block`, and exits 0 within a few seconds. Brev's build success means that handoff worked, not that Run:ai is ready.
+- Setup command: paste **`brev/setup-script.sh`** into the Brev console, not `scripts/brev-setup.sh`. The wrapper finds the clone, writes `.env`, and runs `./scripts/brev-setup.sh` in the foreground until the playbook exits. Brev **Build success** means the workshop on port 3000 returned HTTP 200; open the :3000 tunnel.
 - Set `RUNAI_DOMAIN` and `RUNAI_URL` in `.env` to the real Run:ai access values. Optionally set a verified installer URL and checksum.
 - Expose host **3000 HTTP** through authenticated personal-VM access, with WebSocket upgrades for `/ws/term`. Preserve the public `Host`, or have the proxy overwrite `X-Forwarded-Host` with the public host and port (one value); the terminal's origin check uses that host.
 - Expose host **443 HTTPS** with hostname-preserving routing, correct TLS/SNI, DNS, certificate trust, and redirects for Run:ai. Do not expose the Kubernetes API or monitoring by default.
@@ -15,7 +15,7 @@ This repository is a launchable package, not a published Brev launchable URL.
 
 ## Before learners arrive
 
-1. Confirm that `systemctl status runai-oss-setup` shows `active (exited)` and that `runai-oss-workshop` is active. The Brev build going green only means the wrapper started that unit; follow it with `journalctl -fu runai-oss-setup`.
+1. Confirm that the Brev build is green and that `runai-oss-workshop` is active. Green means setup finished and `http://127.0.0.1:3000/` returned 200.
 2. Confirm that the website survives a reboot (`systemctl status runai-oss-workshop`).
 3. In the embedded terminal, confirm the working directory and `kubectl get nodes`: four CPU nodes and `lab-gpu-1`.
 4. Confirm that each CPU node advertises eight fake GPUs and `lab-gpu-1` advertises one real GPU.

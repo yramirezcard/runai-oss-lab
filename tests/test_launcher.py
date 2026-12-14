@@ -51,7 +51,9 @@ exit {ansible_rc}''',
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(args[-4:], ['--tags', 'workshop', '--extra-vars', 'message=two words'])
         self.assertIn('apt-get update', sudo_calls)
-        self.assertIn('apt-get install -y ansible-core', sudo_calls)
+        self.assertIn('NEEDRESTART_MODE=l', sudo_calls)
+        self.assertIn('--no-install-recommends', sudo_calls)
+        self.assertIn('apt-get install -y --no-install-recommends ansible-core', sudo_calls)
         self.assertIn('preflight-error', log)
         self.assertIn('ansible-output', log)
         self.assertIn('Requested setup roles completed', log)
@@ -64,6 +66,7 @@ exit {ansible_rc}''',
         self.assertNotIn('--tags', args)
         self.assertNotIn('systemd-run', sudo_calls)
         self.assertIn('Requested setup roles completed', log)
+        self.assertIn('START HERE', log)
 
     def test_retry_lines_lose_the_failed_prefix(self):
         result, log, _, _ = self.launch('--tags', 'runai')

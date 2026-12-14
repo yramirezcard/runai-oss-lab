@@ -226,8 +226,10 @@ ensure_kernel_build_deps() {
     if (( ${#missing[@]} > 0 )); then
         apt-get update
         # apt's needrestart would bounce CrowdStrike (falcon-sensor) here.
-        env DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1 \
-            apt-get install -y "${missing[@]}"
+        # --no-install-recommends and NEEDRESTART_MODE=l keep a libc6 upgrade
+        # from re-execing systemd and cutting off Brev's lifecycle wait.
+        env DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l NEEDRESTART_SUSPEND=1 \
+            apt-get install -y --no-install-recommends "${missing[@]}"
         for pkg in "${missing[@]}"; do
             record_apt_package "$pkg"
         done

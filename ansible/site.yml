@@ -7,7 +7,7 @@
   environment:
     KUBECONFIG: "{{ lab_kubeconfig }}"
     DEBIAN_FRONTEND: noninteractive
-    NEEDRESTART_MODE: a
+    NEEDRESTART_MODE: l
   pre_tasks:
     - name: Require the shared configuration loaded by setup
       ansible.builtin.assert:

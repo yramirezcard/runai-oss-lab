@@ -49,6 +49,8 @@
     enabled: true
     state: started
 
+# Brev's oneshot waits for the playbook. HTTP 200 here is what "Build success"
+# means for learners: the :3000 tunnel can open the course.
 - name: Wait for the local workshop HTTP listener
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ workshop_port }}/"
