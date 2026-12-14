@@ -1,15 +1,16 @@
 #!/bin/bash
 # Brev Launchable lifecycle wrapper for runai-oss-lab.
-# Locate the clone, capture Launchable env-config overrides into .env, and run
-# scripts/brev-setup.sh as the ubuntu learner. brev-setup.sh streams output and
-# appends it to ~ubuntu/setup.log itself. It returns after the base roles and
-# leaves the Run:ai roles running in the runai-oss-setup systemd unit, so the
-# Brev build finishes before Run:ai is ready. No `set -e`, so a permission-denied in
-# the repo search can't kill the script with "error, 0 logs".
+# Locate the clone, capture Launchable env-config overrides into .env, and start
+# scripts/brev-setup.sh in the runai-oss-setup systemd unit. This script must
+# return in a few seconds: Brev wraps it in a Type=oneshot unit and the
+# systemctl start client often loses its D-Bus wait after ~25s, which the UI
+# reports as Build failed even when Ansible is still running. No `set -e`, so a
+# permission-denied in the repo search can't kill the script with "error, 0 logs".
 set -uo pipefail
 
 LAB_USER=ubuntu
 REPO_NAME=runai-oss-lab
+SETUP_UNIT=runai-oss-setup
 
 echo "[brev-setup] locating repo..."
 REPO=""
@@ -46,21 +47,41 @@ chown -R "$LAB_USER:$LAB_USER" "$REPO" 2>/dev/null || sudo chown -R "$LAB_USER:$
 echo "[brev-setup] .env:"
 sed 's/^\(RUNAI_INSTALLER_SHA256=\).*/\1<set>/' "$REPO/.env"
 
-echo "[brev-setup] running scripts/brev-setup.sh as $LAB_USER (live; also saved to ~$LAB_USER/setup.log) ..."
-# Preflight refuses root, so always run as the ubuntu learner.
-if [ "$(id -un)" = "$LAB_USER" ]; then
-  (cd "$REPO" && PYTHONUNBUFFERED=1 ./scripts/brev-setup.sh)
-else
-  sudo -iu "$LAB_USER" bash -c "cd '$REPO' && PYTHONUNBUFFERED=1 ./scripts/brev-setup.sh"
+sub="$(systemctl show -p SubState --value "$SETUP_UNIT" 2>/dev/null || true)"
+if [ "$sub" = running ]; then
+  echo "[brev-setup] $SETUP_UNIT is already running; leaving it alone (a Brev retry must not kill it)."
+  echo "[brev-setup] follow: journalctl -fu $SETUP_UNIT  or  tail -f /home/$LAB_USER/setup.log"
+  exit 0
 fi
-rc=$?
+if [ "$sub" = exited ]; then
+  echo "[brev-setup] $SETUP_UNIT already completed (active/exited). Not starting it again."
+  echo "[brev-setup] website on :3000; Run:ai UI on :443. To rerun: sudo systemctl reset-failed $SETUP_UNIT; ./scripts/brev-setup.sh"
+  exit 0
+fi
 
-echo "[brev-setup] brev-setup.sh exit code: $rc"
-if [ "$rc" -eq 0 ]; then
-  echo "[brev-setup] cluster and course up — open the :3000 tunnel to start."
-  echo "[brev-setup] Run:ai is still installing: journalctl -fu runai-oss-setup; UI on :443 once systemctl status runai-oss-setup shows active (exited)."
-else
-  echo "[brev-setup] failed (rc=$rc) — see the log above or ~$LAB_USER/setup.log."
-  echo "[brev-setup] after fixing, rerun one role with: ./scripts/brev-setup.sh --tags <role>"
+# Preflight refuses root, so the unit runs as the ubuntu learner. --no-block
+# returns as soon as systemd has queued the start, while Brev's D-Bus wait is
+# still up. Type=exec does not wait for sd_notify. Do not --wait.
+sudo systemctl stop "$SETUP_UNIT" 2>/dev/null || true
+sudo systemctl reset-failed "$SETUP_UNIT" 2>/dev/null || true
+echo "[brev-setup] starting scripts/brev-setup.sh in $SETUP_UNIT (all roles; not waiting)..."
+if ! sudo systemd-run --no-block --unit="$SETUP_UNIT" \
+    --uid="$LAB_USER" --gid="$LAB_USER" \
+    --working-directory="$REPO" \
+    --property=Type=exec \
+    --property=RemainAfterExit=yes \
+    --property=TimeoutStartSec=infinity \
+    --setenv=HOME="/home/$LAB_USER" \
+    --setenv=USER="$LAB_USER" \
+    --setenv=LOGNAME="$LAB_USER" \
+    --setenv=PYTHONUNBUFFERED=1 \
+    "$REPO/scripts/brev-setup.sh"; then
+  echo "[brev-setup] ERROR: systemd-run failed to start $SETUP_UNIT"
+  exit 1
 fi
-exit "$rc"
+
+echo "[brev-setup] setup started. Brev Build success means the VM is up, not that the lab is ready."
+echo "[brev-setup] follow: journalctl -fu $SETUP_UNIT  (also appended to /home/$LAB_USER/setup.log)"
+echo "[brev-setup] website (:3000) when: systemctl is-active runai-oss-workshop"
+echo "[brev-setup] Run:ai (:443) when: systemctl status $SETUP_UNIT shows active (exited)"
+exit 0
