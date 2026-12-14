@@ -39,6 +39,13 @@
     mode: "0644"
   notify: Restart workshop website
 
+- name: Stop the setup progress page so the course can bind the workshop port
+  become: true
+  ansible.builtin.systemd:
+    name: runai-oss-setup-status
+    state: stopped
+  failed_when: false
+
 - name: Activate the website build and service changes
   ansible.builtin.meta: flush_handlers
 
@@ -48,9 +55,8 @@
     name: runai-oss-workshop
     enabled: true
     state: started
+    daemon_reload: true
 
-# Brev's oneshot waits for the playbook. HTTP 200 here is what "Build success"
-# means for learners: the :3000 tunnel can open the course.
 - name: Wait for the local workshop HTTP listener
   ansible.builtin.uri:
     url: "http://127.0.0.1:{{ workshop_port }}/"

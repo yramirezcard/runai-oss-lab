@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Bootstrap Ansible and provision the VM, streaming output to a log.
-# Brev's console wrapper waits for this process. Build success means the
-# playbook finished and the workshop on :3000 returned HTTP 200.
+# Brev's console script starts this in the runai-oss-setup unit and must not
+# wait for it. A direct run (SSH, --tags) still executes in the foreground.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # Foreground streaming; pipefail preserves setup failure through tee.
