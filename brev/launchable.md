@@ -19,7 +19,7 @@ This repository is a launchable package, not a published Brev launchable URL.
 2. Confirm that the website survives a reboot (`systemctl status runai-oss-workshop`).
 3. In the embedded terminal, confirm the working directory and `kubectl get nodes`: four CPU nodes and `lab-gpu-1`.
 4. Confirm that each CPU node advertises eight fake GPUs and `lab-gpu-1` advertises one real GPU.
-5. Sign in to the Run:ai UI and confirm the `fake-gpu` and `real-gpu` node pools, five projects, and thirteen sample trainings.
+5. Sign in to the Run:ai UI and confirm the `fake-gpu` and `real-gpu` node pools, five projects, thirteen sample trainings, and the `dev-workspace` workspace.
 6. Run the browser and WebSocket checks through the real external access. A successful localhost probe is not enough.
 
 To repeat one part of setup, pass a role tag, for example `./scripts/brev-setup.sh --tags runai`. The tags are listed in the role table in `README.md`. `./scripts/teardown.sh` resets the cluster and lab state; `./scripts/teardown.sh --all` removes everything setup installed.

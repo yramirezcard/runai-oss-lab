@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { motion, useInView, useReducedMotion } from "framer-motion";
 import { Boxes, ListTree, Pause, Play, RotateCcw, Server, UserRound, type LucideIcon } from "lucide-react";
 
@@ -110,7 +110,7 @@ export function KrmPlacementAssignment() {
             <Server x={x + 20} y="498" width="17" height="17" color={tones.policy.color} aria-hidden="true" />
             <text x={x + 45} y="512" fontSize="13" fontWeight="700" fill="var(--color-fg)">NodePool · {candidate}</text>
             <text x={x + 440} y="512" textAnchor="end" fontSize="10" fill="var(--color-fg-dim)">{eligible ? "Eligible by project defaults" : "Outside this example's defaults"}</text>
-            {teams.map((owner, ownerIndex) => box(x + 20 + ownerIndex * 220, 545, ListTree, "Project queue", `${owner}-${candidate}`, [`owner: ${owner}`, `pool: ${candidate}`], "derived", 200, 102, assigned && eligible && owner === team))}
+            {teams.map((owner, ownerIndex) => <Fragment key={owner}>{box(x + 20 + ownerIndex * 220, 545, ListTree, "Project queue", `${owner}-${candidate}`, [`owner: ${owner}`, `pool: ${candidate}`], "derived", 200, 102, assigned && eligible && owner === team)}</Fragment>)}
             {assigned && eligible && <text x={x + 120 + teams.indexOf(team) * 220} y="678" textAnchor="middle" fontSize="11" fontWeight="700" fill="var(--color-fg)">Workload charged here</text>}
           </g>;
         })}

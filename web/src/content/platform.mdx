@@ -89,6 +89,13 @@ Open the same control plane in the browser and sign in with the same administrat
 
 <AppLaunchButton label="Open the Run:ai UI" />
 
+<LessonVideo
+  src="/videos/runai-ui-sign-in.mp4"
+  poster="/images/runai-ui-sign-in.jpg"
+  title="Signing in to the Run:ai control plane"
+  caption="Enter the administrator email and password from the cells above, then click SIGN IN. The Overview dashboard opens after authentication."
+/>
+
 </Lane>
 
 ## 4. Identity and access: who may use a project?
@@ -165,6 +172,13 @@ An administrator account may see more projects than a researcher. An empty list 
 2. With administrator permissions, open **Access → Access rules**. Choose an existing rule and identify its subject, role, scope, and synchronization status.
 3. Open **Organization → Projects**, select the lab cluster, and inspect one project's department and node pool quotas. Compare its subjects with the access rules you just read.
 
+<LessonVideo
+  src="/videos/runai-ui-identity.mp4"
+  poster="/images/runai-ui-identity.jpg"
+  title="Inspecting identity, access rules, and projects"
+  caption="Open Access to read users and a role's permissions, then Organization → Projects. Compare one project's department, node pools, and GPU quota with the CLI list."
+/>
+
 For example, an AI practitioner role scoped to `interns` grants that role's actions within the project. It does not reserve any GPUs by itself.
 
 <Callout type="observe">
@@ -193,5 +207,12 @@ Create a local user and an access rule for the **llm** project. Stay signed in a
 If you closed the confirmation with **DONE** before adding the rule, select `alice@run.ai` in the users table, click **ACCESS RULES**, then **+ ACCESS RULE**, and apply the same role and project scope.
 
 Open **Access → Access rules** and find the new row. The subject is `alice@run.ai`, the role is **AI practitioner**, and the scope is the **llm** project.
+
+<LessonVideo
+  src="/videos/runai-ui-create-user.mp4"
+  poster="/images/runai-ui-create-user.jpg"
+  title="Creating a local user and an access rule"
+  caption="Create alice@run.ai, add an AI practitioner rule scoped to the llm project, then confirm the new row under Access → Access rules."
+/>
 
 </Lane>

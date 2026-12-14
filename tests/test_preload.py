@@ -12,17 +12,22 @@ preload = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(preload)
 
 gpu_quota = preload.gpu_quota
+gpu_request = preload.gpu_request
 labeled_nodes = preload.labeled_nodes
 merged_resources = preload.merged_resources
 pool_nodes = preload.pool_nodes
 project_is_current = preload.project_is_current
 workload_body = preload.workload_body
+workload_is_ready = preload.workload_is_ready
+workload_kind = preload.workload_kind
+workspace_body = preload.workspace_body
 NODE_POOLS = preload.NODE_POOLS
 PROJECTS = preload.PROJECTS
 WORKLOADS = preload.WORKLOADS
 IMAGE = preload.IMAGE
 LABEL_KEY = preload.LABEL_KEY
 UTILIZATION = preload.UTILIZATION
+WORKSPACE_ENVIRONMENT = preload.WORKSPACE_ENVIRONMENT
 
 EXPECTED_WORKLOADS = (
     {"name": "sdxl-finetune", "project": "image-generation", "gpu": 8},
@@ -38,6 +43,13 @@ EXPECTED_WORKLOADS = (
     {"name": "tts-voice-clone", "project": "text-to-voice", "gpu": 1},
     {"name": "tts-prosody", "project": "text-to-voice", "gpu": 1},
     {"name": "tts-multispeaker", "project": "text-to-voice", "gpu": 1},
+    {
+        "name": "dev-workspace",
+        "project": "interns",
+        "gpu": 0.5,
+        "kind": "workspace",
+        "environment": "jupyter-scipy",
+    },
 )
 
 
@@ -46,6 +58,12 @@ class PreloadSpecTests(unittest.TestCase):
         self.assertEqual(WORKLOADS, EXPECTED_WORKLOADS)
         self.assertEqual(IMAGE, "runai.jfrog.io/demo/quickstart-demo")
         self.assertEqual(UTILIZATION, "86-96")
+        self.assertEqual(WORKSPACE_ENVIRONMENT, "jupyter-scipy")
+        kinds = {workload_kind(item): item for item in WORKLOADS if workload_kind(item) != "training"}
+        self.assertEqual(set(kinds), {"workspace"})
+        self.assertEqual(kinds["workspace"]["name"], "dev-workspace")
+        self.assertEqual(kinds["workspace"]["environment"], "jupyter-scipy")
+        self.assertEqual(kinds["workspace"]["gpu"], 0.5)
 
     def test_project_quotas_cover_the_trainings_without_the_default_pool(self):
         quotas = {project["name"]: project for project in PROJECTS}
@@ -58,7 +76,8 @@ class PreloadSpecTests(unittest.TestCase):
         self.assertLessEqual(used["text-to-voice"], quotas["text-to-voice"]["gpu"])
         self.assertEqual(quotas["interns"]["pool"], "real-gpu")
         self.assertEqual(quotas["interns"]["gpu"], 1)
-        self.assertNotIn("interns", used)
+        self.assertEqual(used["interns"], 0.5)
+        self.assertLessEqual(used["interns"], quotas["interns"]["gpu"])
         for project in PROJECTS:
             if project["name"] != "interns":
                 self.assertEqual(project["pool"], "fake-gpu")
@@ -161,6 +180,84 @@ class PreloadSpecTests(unittest.TestCase):
             [{"name": "run.ai/simulated-gpu-utilization", "value": UTILIZATION}],
         )
         self.assertEqual(body["spec"]["nodePools"], ["fake-gpu"])
+
+    def test_workspace_uses_jupyter_scipy_and_half_a_gpu(self):
+        environment = {
+            "meta": {"id": "env-1", "name": "jupyter-scipy"},
+            "spec": {
+                "image": "jupyter/scipy-notebook",
+                "imagePullPolicy": "IfNotPresent",
+                "command": "start-notebook.sh",
+                "args": "--NotebookApp.token=''",
+                "connections": [
+                    {
+                        "name": "Jupyter",
+                        "internalToolInfo": {
+                            "toolType": "jupyter-notebook",
+                            "connectionType": "ExternalUrl",
+                            "containerPort": 8888,
+                        },
+                    }
+                ],
+            },
+        }
+        body = workspace_body(
+            {
+                "name": "dev-workspace",
+                "project": "interns",
+                "gpu": 0.5,
+                "kind": "workspace",
+                "environment": "jupyter-scipy",
+            },
+            "4500005",
+            "cluster-1",
+            "real-gpu",
+            environment,
+        )
+        self.assertEqual(body["assets"]["environment"]["name"], "jupyter-scipy")
+        self.assertEqual(body["assets"]["environment"]["id"], "env-1")
+        self.assertEqual(body["spec"]["image"], "jupyter/scipy-notebook")
+        self.assertEqual(body["spec"]["command"], "start-notebook.sh")
+        self.assertEqual(body["spec"]["compute"]["gpuDevicesRequest"], 1)
+        self.assertEqual(body["spec"]["compute"]["gpuRequestType"], "portion")
+        self.assertEqual(body["spec"]["compute"]["gpuPortionRequest"], 0.5)
+        self.assertEqual(body["spec"]["nodePools"], ["real-gpu"])
+        self.assertEqual(
+            body["spec"]["exposedUrls"],
+            [{"container": 8888, "toolName": "Jupyter", "toolType": "jupyter-notebook"}],
+        )
+        self.assertNotIn("annotations", body["spec"])
+        self.assertEqual(
+            gpu_request(
+                {
+                    "workloadRequestedResources": {
+                        "gpuRequestType": "portion",
+                        "gpu": {"request": 0.5, "limit": 0.5},
+                    }
+                }
+            ),
+            0.5,
+        )
+        self.assertEqual(
+            gpu_request({"spec": {"compute": {"gpuDevicesRequest": 1, "gpuPortionRequest": 0.5}}}),
+            0.5,
+        )
+
+    def test_trainings_may_complete_and_the_workspace_must_keep_running(self):
+        training = {"name": "llama-sft", "project": "llm", "gpu": 4}
+        workspace = {
+            "name": "dev-workspace",
+            "project": "interns",
+            "gpu": 0.5,
+            "kind": "workspace",
+            "environment": "jupyter-scipy",
+        }
+        self.assertTrue(workload_is_ready(training, {"phase": "Running"}))
+        self.assertTrue(workload_is_ready(training, {"phase": "Completed"}))
+        self.assertFalse(workload_is_ready(training, {"phase": "Failed"}))
+        self.assertTrue(workload_is_ready(workspace, {"phase": "Running"}))
+        self.assertFalse(workload_is_ready(workspace, {"phase": "Completed"}))
+        self.assertFalse(workload_is_ready(workspace, {"phase": "Creating"}))
 
     def test_pool_membership_uses_the_compute_label(self):
         nodes = [

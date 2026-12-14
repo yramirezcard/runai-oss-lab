@@ -303,23 +303,30 @@ controlPlane:
 
 ## 4. Validate the Run:ai installer configuration
 
-Before applying any changes, you can check your configuration against the target cluster. The `--preflight-only` flag runs the checks and exits without installing anything.
+Before applying any changes, you can check your configuration against the target cluster. The `--preflight-only` flag runs the checks and exits without installing anything. `--output text` prints the human-readable report; without a terminal the installer otherwise emits JSON events.
 
 ```bash shell="Installer preflight"
-./runai-installer-linux-amd64  install --config "$(cat .workshop-repo)/config.yaml" --preflight-only
+./runai-installer-linux-amd64 install --config "$(cat .workshop-repo)/config.yaml" --preflight-only --output text
 ```
 
 <ExpectedOutput>
 
 ```output
-Loading configuration from /home/ubuntu/runai-oss-lab/config.yaml
-Running preflight checks against cluster runai-oss-lab
-  ✓ Kubernetes version v1.37.2+k3s1 is supported
-  ✓ Cluster capacity meets the control plane and cluster requirements
-  ✓ Gateway runai/runai-gateway is available
-  ✓ TLS certificates match runai.brev.cloud
-  ✓ Registry ngc is reachable
-Preflight checks passed. No changes were made (--preflight-only).
+# Preflight checks
+
+ INFO  Running checks
+ SUCCESS  Node clock skew
+ SUCCESS  Node clock drift
+ SUCCESS  Cluster reachability
+ SUCCESS  Control-plane certificate
+ SUCCESS  External connection (Gateway API)
+ SUCCESS  Node CPU capacity
+ SUCCESS  Node memory capacity
+ SUCCESS  Node disk capacity
+ SUCCESS  Cluster permissions (RBAC)
+ SUCCESS  Default storage class
+ SUCCESS  Preflight checks complete
+ SUCCESS  Preflight checks: 10 passed, 0 warning(s), 0 failed
 ```
 
 </ExpectedOutput>
