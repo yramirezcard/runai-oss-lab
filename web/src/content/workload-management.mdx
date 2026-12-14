@@ -21,6 +21,13 @@ rules:
       max: 1
 ```
 
+<LessonVideo
+  src="/videos/runai-ui-workload-policy.mp4"
+  poster="/images/runai-ui-workload-policy.jpg"
+  title="Saving a Workspace policy for the interns project"
+  caption="Create a Workspace policy scoped to interns, paste the YAML, and save. The policies table shows interns-workspace when it succeeds."
+/>
+
 The example suggests one CPU core and caps a workspace's device request at one GPU. It neither reserves that GPU nor sets a GPU-memory fraction. A request for two devices violates this rule before scheduling; an accepted request can still wait for capacity.
 
 </Lane>
@@ -306,13 +313,6 @@ krt-v1alpha2-jobset-x-k8s-io-jobset                1m
 
 ### Step 3: Submit the sample JobSet through the Run:ai UI
 
-<figure className="my-7">
-  <a href="/images/runai-yaml-submission-reference.webp" target="_blank" rel="noreferrer" aria-label="Open the Run:ai YAML submission reference screenshot">
-    <img src="/images/runai-yaml-submission-reference.webp" alt="Run:ai Workloads page with the New Workload menu open and Via YAML available beneath Workspace, Training, and Inference." width="1600" height="769" className="h-auto w-full rounded-xl border border-[var(--color-line)]" />
-  </a>
-  <figcaption className="mt-2 text-sm text-[var(--color-fg-mut)]">Select Via YAML from the New Workload menu. Reference UI from the linked NVIDIA guide; the example workload list is not your lab's state.</figcaption>
-</figure>
-
 <Lane where="ui">
 
 1. Go to **Workload manager → Workloads**.
@@ -322,6 +322,13 @@ krt-v1alpha2-jobset-x-k8s-io-jobset                1m
 5. Select **interns** as the **project**. The manifest intentionally omits `metadata.namespace`; Run:ai uses the project selected in the form and creates the workload in `runai-interns`.
 6. Read the displayed **priority** and **preemptibility**. Keep the registered workload type's defaults and note the values for the next steps.
 7. Click **CREATE WORKLOAD**.
+
+<LessonVideo
+  src="/videos/runai-ui-submit-jobset.mp4"
+  poster="/images/runai-ui-submit-jobset.jpg"
+  title="Submitting the sample JobSet via YAML"
+  caption="Open + NEW WORKLOAD → Via YAML, confirm JobSet is a supported type, paste the manifest, and create the workload. module-ui-tour appears in the Workloads table."
+/>
 
 If **Via YAML** is unavailable, an administrator can enable it under **General settings → Workloads → Submit supported workload types via YAML**. If JobSet is missing or unready, repeat Step 2 before submitting.
 
@@ -405,6 +412,13 @@ The `gpu-fraction` annotation belongs on each **Pod template**. It requests a po
 5. Click an element's **Maximize view** icon to open the expanded structure view. Select the root and open **YAML** in the context panel. Compare `replicatedJobs`, `replicas`, and `parallelism` with the manifest you submitted.
 6. Select a child element and compare its **Pods** and **YAML** views. Follow the same role from the declared structure to a live Pod.
 
+<LessonVideo
+  src="/videos/runai-ui-workload-structure.mp4"
+  poster="/images/runai-ui-workload-structure.jpg"
+  title="Comparing the JobSet YAML with a child Pod"
+  caption="Select module-ui-tour, open details, and compare the JobSet YAML with a child Pod. The Structure tab is in the same panel."
+/>
+
 <Callout type="observe">
 The Karta from Step 2 tells Run:ai how to read the JobSet's structure, desired counts, and status. The **Structure** view is the platform's presentation of that knowledge. The JobSet and Job controllers still create the child resources.
 </Callout>
@@ -420,6 +434,12 @@ The Karta from Step 2 tells Run:ai how to read the JobSet's structure, desired c
 3. In **Pods**, compare each Pod's **GPU memory allocation** with its 0.25 request. The displayed unit may be a portion or an absolute memory amount; each request represents one quarter of the selected device's memory.
 4. Return to **Workloads manager**, and compare **Allocated GPUs**. With both Pods allocated and no other allocation changes, the sample contributes 0.5 GPU-equivalents.
 
+<LessonVideo
+  src="/videos/runai-ui-pods-allocation.mp4"
+  poster="/images/runai-ui-pods-allocation.jpg"
+  title="Inspecting Pod placement and fractional GPU allocation"
+  caption="In Pods, both replicas land on lab-gpu-1 in the real-gpu pool with 0.25 GPU (6.04 GB) each. The two Pods together account for 0.5 GPU-equivalents."
+/>
 
 <Callout type="observe">
 - KAI Scheduler uses the queue entitlement, scheduling-group constraints, priority, and node fit to decide placement. Run:ai exposes the outcome as workload events, Pod placement, and allocation accounting. The UI does not require you to edit a Queue or a PodGroup.
@@ -484,6 +504,12 @@ The UI's **Structure** and **YAML** views remain the focus for tracing this supp
 3. Refresh until the sample's Pods are no longer running. Recheck the project's node pool allocation: the sample's fractional allocation should be released.
 4. Select **module-ui-tour**, click **DELETE**, and confirm deletion. The record moves to **Deleted workloads**; this does not mean its Pods are still running.
 
+<LessonVideo
+  src="/videos/runai-ui-stop-workload.mp4"
+  poster="/images/runai-ui-stop-workload.jpg"
+  title="Stopping the sample and releasing its allocation"
+  caption="Stop module-ui-tour, wait until its Pods leave Running, then recheck the interns project's allocation. Delete the workload record when you are finished inspecting it."
+/>
 
 </Lane>
 

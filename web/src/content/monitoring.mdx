@@ -57,7 +57,6 @@ Flags:
 `metrics config` configures that local log. `--metrics enabled` turns collection on, and `--type local` writes the log on this VM. The command itself prints nothing when it succeeds, so the cell confirms the setting on the next line.
 
 ```bash shell="Enable local metrics"
-set -euo pipefail
 runai report metrics config --metrics enabled --type local
 echo "Local CLI metrics: enabled"
 ```

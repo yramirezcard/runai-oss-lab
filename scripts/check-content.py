@@ -18,7 +18,7 @@ count = 0
 for source in files:
     text = re.sub(r'```.*?```', '', source.read_text(), flags=re.S)
     links = re.findall(r'\]\(([^\s)]+)\)', text)
-    links += re.findall(r'(?:href|src|srcset)="([^"]+)"', text)
+    links += re.findall(r'(?:href|src|srcset|poster)="([^"]+)"', text)
     for link in links:
         parsed = urlsplit(link)
         if parsed.scheme or parsed.netloc or not parsed.path:

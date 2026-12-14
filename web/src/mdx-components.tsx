@@ -7,6 +7,7 @@ import { ReclaimStrategies } from "@/components/ReclaimStrategies";
 import { Lane } from "@/components/Lane";
 import { CodeBlock } from "@/components/CodeBlock";
 import { AppLaunchButton } from "@/components/AppLaunchButton";
+import { LessonVideo } from "@/components/LessonVideo";
 import { RunaiFeatures } from "@/components/RunaiFeatures";
 import { RunaiOrganization } from "@/components/RunaiOrganization";
 import { RunaiProjects } from "@/components/RunaiProjects";
@@ -51,6 +52,7 @@ const components: MDXComponents = {
   KrmObjectModel,
   KrmPlacementAssignment,
   AppLaunchButton,
+  LessonVideo,
   pre: CodeBlock,
   table: ({ children, ...props }) => (
     <div className="my-5 max-w-full overflow-x-auto">
