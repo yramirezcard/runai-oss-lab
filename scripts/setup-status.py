@@ -51,8 +51,9 @@ def page() -> str:
     else:
         title = "Setup in progress"
         note = (
-            "This usually takes an hour. This page refreshes every five seconds. "
-            "The course appears here when the website is ready."
+            "This process can take around 15 minutes. Look at the log below for progress. "
+            "This page refreshes every five seconds. The course appears here when the cluster "
+            "and website are ready. Run:ai may still be installing after that; Getting Started waits for it."
         )
     tail = html.escape(log_tail())
     return f"""<!doctype html>

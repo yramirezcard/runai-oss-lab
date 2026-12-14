@@ -20,7 +20,11 @@ cp .env.example .env    # set RUNAI_DOMAIN and RUNAI_URL if you do not use the d
 ./scripts/brev-setup.sh
 ```
 
-Setup can take an hour or more on a cold VM; most of that time is the Run:ai installation. On a Brev launchable, paste `brev/setup-script.sh` into the console. That wrapper writes `.env`, puts a progress page on port 3000, starts `./scripts/brev-setup.sh` in the `runai-oss-setup` systemd unit, and exits 0 immediately so Brev's build does not wait for Ansible. A green build means the handoff worked. **Open the :3000 tunnel right away** — it shows setup progress until the course website takes over that port. Follow the unit with `journalctl -fu runai-oss-setup` or `tail -f ~/setup.log`. If `runai-oss-setup` is `failed`, check the log and rerun `./scripts/brev-setup.sh --tags <role>`. A direct `./scripts/brev-setup.sh` from SSH still runs every role in the foreground. See [Brev launch configuration](brev/launchable.md) for the port exposure and pre-class checks.
+Full setup can take up to 30 min or more on a cold VM; most of that time is the Run:ai installation. On a Brev launchable, paste `brev/setup-script.sh` into the console. That wrapper writes `.env`, puts a progress page on port 3000, starts `./scripts/brev-setup.sh` in the `runai-oss-setup` systemd unit, and exits 0 immediately so Brev's build does not wait for Ansible.
+
+**Open the :3000 tunnel right away** — it shows setup progress until the course website takes over that port after the k8s cluster. The Run:ai installer then continues in the background. 
+
+A direct `./scripts/brev-setup.sh` from SSH still runs every role in the foreground. See [Brev launch configuration](brev/launchable.md) for the port exposure and pre-class checks.
 
 To preview the lessons on your own computer without a cluster, use Node.js 22 and run:
 
@@ -39,7 +43,13 @@ Open [the local workshop](http://localhost:3000). Every lesson renders, and the 
   <img alt="One Brev VM runs the workshop website, a k3d cluster with four fake-GPU nodes and one real-GPU node, and the Run:ai platform" src="web/public/images/lab-architecture-light.png">
 </picture>
 
-The four CPU nodes run real kubelets, so Pods really start and produce logs. fake-gpu-operator makes each of them advertise eight H100 GPUs, which gives the cluster enough capacity for the scheduling and quota exercises. `lab-gpu-1` exposes the VM's real GPU and is where CUDA, GPU memory limits, and fractioning run. The Run:ai platform services are pinned to the CPU nodes by the affinity in `config.yaml`, so they never take the real GPU.
+The four CPU nodes run real kubelets, so Pods really start and produce logs. 
+
+fake-gpu-operator makes each of them advertise eight H100 GPUs, which gives the cluster enough capacity for the scheduling and quota exercises. 
+
+`lab-gpu-1` exposes the VM's real GPU and is where CUDA, GPU memory limits, and fractioning run. 
+
+The Run:ai platform services are pinned to the CPU nodes by the affinity in `config.yaml`, so they never take the real GPU.
 
 ## VM requirements
 
@@ -78,8 +88,8 @@ Each setting comes from one place. When a setting appears in more than one sourc
 | `05-ingress-tls-dns` | `ingress-tls-dns` | Lab CA and certificates, kgateway, the Run:ai Gateway, and DNS on the VM and in CoreDNS |
 | `06-fake-gpu-operator` | `fake-gpu-operator` | Eight fake GPUs on each CPU node |
 | `07-gpu-operator` | `gpu-operator` | NVIDIA driver on the host (kernel module if older than r615, plus userspace), the `lab-gpu-1` node, and the NVIDIA GPU Operator on that node |
-| `08-workshop` | `workshop` | Website build and its systemd service |
-| `09-runai` | `runai` | Run:ai installation from `config.yaml`, post-install cluster settings, and the Kubeflow Training Operator |
+| `08-workshop` | `workshop` | Website build and its systemd service. On a launchable, the course on port 3000 starts here while later roles keep running |
+| `09-runai` | `runai` | Run:ai installation from `config.yaml`, post-install cluster settings, and the Kubeflow Training Operator. This continues in the background after the website is up |
 | `10-runai-cli` | `runai-cli` | The `runai` researcher CLI for the learner |
 | `11-workload-preload` | `workload-preload` | Node pools, five projects, thirteen sample trainings, and one `dev-workspace` workspace |
 

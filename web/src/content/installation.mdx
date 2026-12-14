@@ -2,8 +2,14 @@
 
 **runai-installer** is NVIDIA's guided CLI for deploying Run:ai from a declarative `config.yaml` file. The file selects the platform components, prerequisites, versions, connectivity, and TLS settings.
 
-<Callout type="note" title="Same-cluster deployment">
-**Run:ai is already installed** in this lab environment. Setup used a same-cluster deployment, so the control plane and the cluster services share one Kubernetes cluster.
+<Callout type="lab" title="The installer is running in the background">
+This website started when the cluster and course were ready. 
+
+Setup then started **runai-installer** in the background (`runai-oss-setup`). 
+
+The control plane and cluster services share this Kubernetes cluster (a same-cluster deployment). 
+
+Read the installer flow and `config.yaml` now. Do not continue past the waits in this lesson until the `runai-backend` and `runai` Pods are Running.
 </Callout>
 
 ## 2. Understand the installation flow
@@ -303,7 +309,9 @@ controlPlane:
 
 ## 4. Validate the Run:ai installer configuration
 
-Before applying any changes, you can check your configuration against the target cluster. The `--preflight-only` flag runs the checks and exits without installing anything. `--output text` prints the human-readable report; without a terminal the installer otherwise emits JSON events.
+You can check your configuration agains the target cluster. The `--preflight-only` flag runs the checks and exits without installing anything.
+
+`--output text` prints the human-readable report; without a terminal the installer otherwise emits JSON events.
 
 ```bash shell="Installer preflight"
 ./runai-installer-linux-amd64 install --config "$(cat .workshop-repo)/config.yaml" --preflight-only --output text
@@ -331,92 +339,14 @@ Before applying any changes, you can check your configuration against the target
 
 </ExpectedOutput>
 
-## 5. Explore the installed services
+## 5. Wait for the Run:ai Control Plane installation
 
-Once the installation has completed, confirm that the platform components are deployed. Start by listing the Helm releases and their namespaces.
+Setup started the installer in the background after this website came up. 
 
-```bash shell="Helm releases"
-helm list -A
-```
-
-<ExpectedOutput>
-
-```output
-NAME                NAMESPACE           REVISION   STATUS     CHART                          APP VERSION
-gpu-operator        gpu-operator        1          deployed   gpu-operator-v26.7.1           v26.7.1
-kgateway            kgateway-system     1          deployed   kgateway-v2.4.7                v2.4.7
-knative-operator    knative-operator    1          deployed   knative-operator-v1.23.0       1.23.0
-lab-fake-gpu        fake-gpu-operator   1          deployed   fake-gpu-operator-0.2.0        0.2.0
-prometheus          monitoring          1          deployed   kube-prometheus-stack-79.1.0   v0.86.1
-runai-backend       runai-backend       1          deployed   control-plane-3.0.26           3.0.26
-runai-cluster       runai               1          deployed   runai-cluster-3.0.26           3.0.26
-```
-
-</ExpectedOutput>
-
-**Explore the services installed by setup and by the installer.**
-
-Inspect the fake-gpu-operator Pods. The device plugin runs on each CPU node and advertises eight GPUs there. A GPU Pod scheduled to one of those nodes starts, and its logs are ordinary container logs.
-
-```bash shell="Fake GPU Pods"
-kubectl get pods -n fake-gpu-operator -o wide
-```
-
-<ExpectedOutput>
-
-```output
-NAME                              READY   STATUS    RESTARTS   AGE   IP           NODE                NOMINATED NODE   READINESS GATES
-device-plugin-4kq9z               1/1     Running   0          2h    10.42.2.14   lab-worker-2        <none>           <none>
-device-plugin-8wz2m               1/1     Running   0          2h    10.42.0.21   lab-control-plane   <none>           <none>
-device-plugin-jx7tc               1/1     Running   0          2h    10.42.1.17   lab-worker-1        <none>           <none>
-device-plugin-t5n6p               1/1     Running   0          2h    10.42.3.12   lab-worker-3        <none>           <none>
-nvidia-dcgm-exporter-2lxkd        1/1     Running   0          2h    10.42.1.18   lab-worker-1        <none>           <none>
-status-updater-6d8c9b7f4-pl2xs    1/1     Running   0          2h    10.42.1.16   lab-worker-1        <none>           <none>
-topology-server-7b5f6d9c8-9hvzk   1/1     Running   0          2h    10.42.3.11   lab-worker-3        <none>           <none>
-```
-
-</ExpectedOutput>
-
-Inspect the Prometheus Pods.
-
-```bash shell="Prometheus Pods"
-kubectl get pods -n prometheus
-```
-
-<ExpectedOutput>
-
-```output
-NAME                                                   READY   STATUS    RESTARTS   AGE
-alertmanager-prometheus-kube-prometheus-alertmanager-0 2/2     Running   0          2h
-prometheus-grafana-6c9d8f7b5-vq2lk                     3/3     Running   0          2h
-prometheus-kube-prometheus-operator-7f8b9c6d4-xw7hn    1/1     Running   0          2h
-prometheus-kube-state-metrics-5d7c8b9f6-m4kzt          1/1     Running   0          2h
-prometheus-prometheus-kube-prometheus-prometheus-0     2/2     Running   0          2h
-prometheus-prometheus-node-exporter-8vq4j              1/1     Running   0          2h
-```
-
-</ExpectedOutput>
-
-Inspect the Knative operator Pods.
-
-```bash shell="Knative Pods"
-kubectl get pods -n knative-operator
-```
-
-<ExpectedOutput>
-
-```output
-NAME                                READY   STATUS    RESTARTS   AGE
-knative-operator-7c9d6b8f5-k8w2q    1/1     Running   0          2h
-operator-webhook-5b8f7c9d6-p4zrt    1/1     Running   0          2h
-```
-
-</ExpectedOutput>
-
-Inspect the **Run:ai Control Plane** Pods.
+Run:ai Control Plane is installed in the `runai-backend` namespace. Confirm that all its pods are up and running before you inspect platform services or open the UI.
 
 ```bash shell="Control plane Pods"
-kubectl get pods -n runai-backend
+kubectl wait --for=condition=Ready pod --all -n runai-backend --timeout=13m
 ```
 
 <ExpectedOutput>
@@ -436,27 +366,21 @@ runai-backend-postgresql-0                            1/1     Running   0       
 runai-backend-tenants-manager-6d9c7b8f5-t4hqw         1/1     Running   0          2h
 runai-backend-workloads-6c8d9b7f4-j6wpd               1/1     Running   0          2h
 ...
+pod/runai-backend-assets-service-6f9c8d7b5-2kqzt condition met
+pod/runai-backend-audit-service-7d8c9b6f4-x8wlm condition met
+...
 ```
 
 </ExpectedOutput>
 
-Explore the dependencies of the `runai-cluster` Helm chart. First add the NGC Helm repository that publishes the chart.
+## 6. Wait for the Run:ai Cluster services' installation
+
+First, explore the dependencies of the `runai-cluster` Helm chart.
 
 ```bash shell="Add Helm repository"
-helm repo add runai https://helm.ngc.nvidia.com/nvidia/runai-oss --force-update
-helm repo update
+helm repo add runai https://helm.ngc.nvidia.com/nvidia/runai-oss --force-update && helm repo update
+helm show chart runai/runai-cluster
 ```
-
-<ExpectedOutput>
-
-```output
-"runai" has been added to your repositories
-Hang tight while we grab the latest from your chart repositories...
-...Successfully got an update from the "runai" chart repository
-Update Complete. ⎈Happy Helming!⎈
-```
-
-</ExpectedOutput>
 
 Then read the chart metadata. Look for the pinned versions of the KAI Resource Management and Workload Map modules. The Workload Map dependency still uses its former name, `karta`.
 
@@ -490,10 +414,10 @@ version: 3.0.26
 
 </ExpectedOutput>
 
-Inspect the **Run:ai cluster-service** Pods.
+The **Run:ai cluster services**  are installed in the `runai` namespace. Wait for all its pods to be up and running.
 
 ```bash shell="Cluster-service Pods"
-kubectl get pods -n runai
+kubectl wait --for=condition=Ready pod --all -n runai --timeout=10m
 ```
 
 <ExpectedOutput>
@@ -514,11 +438,77 @@ runai-agent-5d9c8b7f6-l6vtk                 1/1     Running   0          2h
 runai-scheduler-default-6c8f9d7b5-z5qwp     1/1     Running   0          2h
 runtime-rules-7f8d9c6b4-n2xkt               1/1     Running   0          2h
 ...
+pod/accessrule-controller-6d8c9b7f5-x2kqw condition met
+pod/binder-7c9d8b6f4-m5wzt condition met
+...
 ```
 
 </ExpectedOutput>
 
-## 6. Open the Run:ai UI
+
+
+## 7. Explore the additional installed services
+
+After the waits succeed, list the Helm releases. `runai-backend` and `runai-cluster` should now be deployed. You should see as well the Helm releases deployed as part of the Run:ai prerequisites such as `Prometheus` and features such as `knative`
+
+```bash shell="Helm releases"
+helm list -A
+```
+
+<ExpectedOutput>
+
+```output
+NAME                NAMESPACE           REVISION   STATUS     CHART                          APP VERSION
+gpu-operator        gpu-operator        1          deployed   gpu-operator-v26.7.1           v26.7.1
+kgateway            kgateway-system     1          deployed   kgateway-v2.4.7                v2.4.7
+knative-operator    knative-operator    1          deployed   knative-operator-v1.23.0       1.23.0
+lab-fake-gpu        fake-gpu-operator   1          deployed   fake-gpu-operator-0.2.0        0.2.0
+prometheus          monitoring          1          deployed   kube-prometheus-stack-79.1.0   v0.86.1
+runai-backend       runai-backend       1          deployed   control-plane-3.0.26           3.0.26
+runai-cluster       runai               1          deployed   runai-cluster-3.0.26           3.0.26
+```
+
+</ExpectedOutput>
+
+Inspect the Prometheus Pods.
+
+```bash shell="Prometheus Pods"
+kubectl get pods -n monitoring
+```
+
+<ExpectedOutput>
+
+```output
+NAME                                                   READY   STATUS    RESTARTS   AGE
+alertmanager-prometheus-kube-prometheus-alertmanager-0 2/2     Running   0          2h
+prometheus-grafana-6c9d8f7b5-vq2lk                     3/3     Running   0          2h
+prometheus-kube-prometheus-operator-7f8b9c6d4-xw7hn    1/1     Running   0          2h
+prometheus-kube-state-metrics-5d7c8b9f6-m4kzt          1/1     Running   0          2h
+prometheus-prometheus-kube-prometheus-prometheus-0     2/2     Running   0          2h
+prometheus-prometheus-node-exporter-8vq4j              1/1     Running   0          2h
+```
+
+</ExpectedOutput>
+
+Inspect the Knative operator Pods.
+
+```bash shell="Knative Pods"
+kubectl get pods -n knative-operator
+```
+
+<ExpectedOutput>
+
+```output
+NAME                                READY   STATUS    RESTARTS   AGE
+knative-operator-7c9d6b8f5-k8w2q    1/1     Running   0          2h
+operator-webhook-5b8f7c9d6-p4zrt    1/1     Running   0          2h
+```
+
+</ExpectedOutput>
+
+
+
+## 7. Open the Run:ai UI
 
 ### Map the hostname on your computer
 
@@ -534,7 +524,7 @@ This local hostname mapping sends your browser to the Brev VM while preserving t
 
 ### Retrieve your credentials
 
-Read the generated administrator username.
+Read the generated administrator username which is stored in a control-plane ConfigMap.
 
 ```bash shell="Admin username"
 kubectl get configmap runai-backend-tenants-manager -n runai-backend -o jsonpath='{.data.ADMIN_USERNAME}'

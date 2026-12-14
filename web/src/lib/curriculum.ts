@@ -31,7 +31,7 @@ export const CURRICULUM: Part[] = [
         slug: "orientation",
         title: "Your AI factory lab",
         blurb:
-          "See how one VM runs five k3d nodes: a fake H100 fleet on four CPU nodes, and one real GPU beside it.",
+          "Inspect the five-node cluster while the Run:ai installer may still be running in the background.",
         minutes: 8,
         hasLab: true,
         optional: false,
@@ -40,7 +40,7 @@ export const CURRICULUM: Part[] = [
         slug: "installation",
         title: "Installation and Configuration",
         blurb:
-          "Read installer configuration, install Run:ai, and inspect platform services.",
+          "Read installer configuration, wait until the background install is complete, and inspect platform services.",
         minutes: 15,
         hasLab: true,
         optional: false,
@@ -117,7 +117,7 @@ export const CURRICULUM: Part[] = [
         slug: "monitoring",
         title: "Monitoring and Reporting",
         blurb:
-          "Read consumption reports in the UI and the experimental report commands in the CLI.",
+          "Explore Overview, quota, workload, and node metrics in the UI, then the experimental report commands in the CLI.",
         minutes: 10,
         hasLab: true,
         optional: false,
