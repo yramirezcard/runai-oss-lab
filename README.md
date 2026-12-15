@@ -57,8 +57,8 @@ The Run:ai platform services are pinned to the CPU nodes by the affinity in `con
 | --- | --- |
 | OS | Ubuntu 22.04 or 24.04, amd64, systemd, cgroup v2 |
 | GPU | One NVIDIA GPU with its kernel module loaded (`/dev/nvidia0` present). Setup installs driver 615.71.09 (kernel module and userspace) when the loaded module is older than r615, then the Container Toolkit and GPU Operator v26.7.1 on `lab-gpu-1`. The GPU Operator does not manage the driver. |
-| CPU | 24 vCPU minimum, 32 recommended |
-| Memory | 64 GB minimum, 96 GB recommended |
+| CPU | 16 vCPU minimum, 24 recommended |
+| Memory | 32 GB minimum, 64 GB recommended |
 | Disk | 250 GB, with at least 180 GiB free before setup |
 | User | `ubuntu` with passwordless sudo |
 | Network | Outbound HTTPS to GitHub, GHCR, NGC/NVCR, Docker Hub, registry.k8s.io, cr.kgateway.dev, dl.k8s.io, get.helm.sh, NodeSource, and npm |
