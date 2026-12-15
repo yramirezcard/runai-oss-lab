@@ -401,14 +401,10 @@ pod/runai-backend-audit-service-7d8c9b6f4-x8wlm condition met
 
 First, explore the dependencies of the `runai-cluster` Helm chart.
 
+Look for the pinned versions of the KAI Resource Management and Workload Map modules. The Workload Map dependency still uses its former name, `karta`.
+
 ```bash shell="Add Helm repository"
 helm repo add runai https://helm.ngc.nvidia.com/nvidia/runai-oss --force-update && helm repo update
-helm show chart runai/runai-cluster
-```
-
-Then read the chart metadata. Look for the pinned versions of the KAI Resource Management and Workload Map modules. The Workload Map dependency still uses its former name, `karta`.
-
-```bash shell="Chart dependencies"
 helm show chart runai/runai-cluster
 ```
 
