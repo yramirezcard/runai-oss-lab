@@ -345,26 +345,50 @@ Setup started the installer in the background after this website came up.
 
 Run:ai Control Plane is installed in the `runai-backend` namespace. Confirm that all its pods are up and running before you inspect platform services or open the UI.
 
+The command reprints the Pod table until every Pod is Ready, for up to 13 minutes. `Pending` and `ContainerCreating` are expected while images pull. The cell exits when the table shows all Pods Ready.
+
 ```bash shell="Control plane Pods"
-kubectl wait --for=condition=Ready pod --all -n runai-backend --timeout=13m
+deadline=$((SECONDS + 13 * 60))
+until
+  date +'--- %H:%M:%S ---'
+  kubectl get pods -n runai-backend
+  kubectl wait --for=condition=Ready pod --all -n runai-backend --timeout=15s 2>/dev/null
+do
+  if [ "$SECONDS" -ge "$deadline" ]; then
+    echo "Timed out waiting for runai-backend pods to become Ready." >&2
+    exit 1
+  fi
+  sleep 5
+done
 ```
 
 <ExpectedOutput>
 
 ```output
-NAME                                                  READY   STATUS    RESTARTS   AGE
-runai-backend-assets-service-6f9c8d7b5-2kqzt          1/1     Running   0          2h
-runai-backend-audit-service-7d8c9b6f4-x8wlm           1/1     Running   0          2h
-runai-backend-authorization-5c7d8f9b6-q2vht           1/1     Running   0          2h
-runai-backend-cli-exposer-6b9f7c8d5-hm4rk             1/1     Running   0          2h
-runai-backend-cluster-service-7f6d9c8b4-z7npw         1/1     Running   0          2h
-runai-backend-frontend-5d8c7b9f6-wk3xs                1/1     Running   0          2h
-runai-backend-identity-manager-6c9b8d7f5-r5tjq        1/1     Running   0          2h
-runai-backend-metrics-service-7b8d9c6f4-l2vgz         1/1     Running   0          2h
-runai-backend-policy-service-5f7c8d9b6-n9xmk          1/1     Running   0          2h
-runai-backend-postgresql-0                            1/1     Running   0          2h
-runai-backend-tenants-manager-6d9c7b8f5-t4hqw         1/1     Running   0          2h
-runai-backend-workloads-6c8d9b7f4-j6wpd               1/1     Running   0          2h
+--- 14:02:11 ---
+No resources found in runai-backend namespace.
+
+--- 14:06:03 ---
+NAME                                           READY   STATUS              RESTARTS   AGE
+runai-backend-frontend-5d8c7b9f6-wk3xs         0/1     ContainerCreating   0          18s
+runai-backend-postgresql-0                     0/1     Pending             0          18s
+runai-backend-workloads-6c8d9b7f4-j6wpd        0/1     Pending             0          12s
+...
+
+--- 14:12:40 ---
+NAME                                           READY   STATUS    RESTARTS   AGE
+runai-backend-assets-service-6f9c8d7b5-2kqzt   1/1     Running   0          7m
+runai-backend-audit-service-7d8c9b6f4-x8wlm    1/1     Running   0          7m
+runai-backend-authorization-5c7d8f9b6-q2vht    1/1     Running   0          7m
+runai-backend-cli-exposer-6b9f7c8d5-hm4rk      1/1     Running   0          7m
+runai-backend-cluster-service-7f6d9c8b4-z7npw  1/1     Running   0          7m
+runai-backend-frontend-5d8c7b9f6-wk3xs         1/1     Running   0          7m
+runai-backend-identity-manager-6c9b8d7f5-r5tjq 1/1     Running   0          7m
+runai-backend-metrics-service-7b8d9c6f4-l2vgz  1/1     Running   0          7m
+runai-backend-policy-service-5f7c8d9b6-n9xmk   1/1     Running   0          7m
+runai-backend-postgresql-0                     1/1     Running   0          7m
+runai-backend-tenants-manager-6d9c7b8f5-t4hqw  1/1     Running   0          7m
+runai-backend-workloads-6c8d9b7f4-j6wpd        1/1     Running   0          7m
 ...
 pod/runai-backend-assets-service-6f9c8d7b5-2kqzt condition met
 pod/runai-backend-audit-service-7d8c9b6f4-x8wlm condition met
@@ -414,29 +438,51 @@ version: 3.0.26
 
 </ExpectedOutput>
 
-The **Run:ai cluster services**  are installed in the `runai` namespace. Wait for all its pods to be up and running.
+The **Run:ai cluster services** are installed in the `runai` namespace. Wait for all its pods to be up and running. The command reprints the Pod table until every Pod is Ready, for up to 10 minutes.
 
 ```bash shell="Cluster-service Pods"
-kubectl wait --for=condition=Ready pod --all -n runai --timeout=10m
+deadline=$((SECONDS + 10 * 60))
+until
+  date +'--- %H:%M:%S ---'
+  kubectl get pods -n runai
+  kubectl wait --for=condition=Ready pod --all -n runai --timeout=15s 2>/dev/null
+do
+  if [ "$SECONDS" -ge "$deadline" ]; then
+    echo "Timed out waiting for runai pods to become Ready." >&2
+    exit 1
+  fi
+  sleep 5
+done
 ```
 
 <ExpectedOutput>
 
 ```output
-NAME                                        READY   STATUS    RESTARTS   AGE
-accessrule-controller-6d8c9b7f5-x2kqw       1/1     Running   0          2h
-binder-7c9d8b6f4-m5wzt                      1/1     Running   0          2h
-cluster-sync-5f8c7d9b6-h7vqn                1/1     Running   0          2h
-gpu-fractioning-fractiond-q8n4x             2/2     Running   0          2h
-gpu-fractioning-mpsd-v6k2p                  1/1     Running   0          2h
-kai-operator-6b8f9c7d5-p3wlt                1/1     Running   0          2h
-karta-operator-7d9c8b6f5-t2zqm              1/1     Running   0          2h
-krm-operator-5c8d7f9b6-k9rxv                1/1     Running   0          2h
-podgrouper-6f7c9d8b5-w4hjn                  1/1     Running   0          2h
-queuecontroller-7b9d8c6f4-r8mzs             1/1     Running   0          2h
-runai-agent-5d9c8b7f6-l6vtk                 1/1     Running   0          2h
-runai-scheduler-default-6c8f9d7b5-z5qwp     1/1     Running   0          2h
-runtime-rules-7f8d9c6b4-n2xkt               1/1     Running   0          2h
+--- 14:13:02 ---
+No resources found in runai namespace.
+
+--- 14:16:20 ---
+NAME                                  READY   STATUS              RESTARTS   AGE
+kai-operator-6b8f9c7d5-p3wlt          0/1     ContainerCreating   0          22s
+runai-agent-5d9c8b7f6-l6vtk           0/1     Pending             0          18s
+runai-scheduler-default-6c8f9d7b5-z5qwp 0/1   Pending             0          18s
+...
+
+--- 14:21:08 ---
+NAME                                    READY   STATUS    RESTARTS   AGE
+accessrule-controller-6d8c9b7f5-x2kqw   1/1     Running   0          5m
+binder-7c9d8b6f4-m5wzt                  1/1     Running   0          5m
+cluster-sync-5f8c7d9b6-h7vqn            1/1     Running   0          5m
+gpu-fractioning-fractiond-q8n4x         2/2     Running   0          5m
+gpu-fractioning-mpsd-v6k2p              1/1     Running   0          5m
+kai-operator-6b8f9c7d5-p3wlt            1/1     Running   0          5m
+karta-operator-7d9c8b6f5-t2zqm          1/1     Running   0          5m
+krm-operator-5c8d7f9b6-k9rxv            1/1     Running   0          5m
+podgrouper-6f7c9d8b5-w4hjn              1/1     Running   0          5m
+queuecontroller-7b9d8c6f4-r8mzs         1/1     Running   0          5m
+runai-agent-5d9c8b7f6-l6vtk             1/1     Running   0          5m
+runai-scheduler-default-6c8f9d7b5-z5qwp 1/1     Running   0          5m
+runtime-rules-7f8d9c6b4-n2xkt           1/1     Running   0          5m
 ...
 pod/accessrule-controller-6d8c9b7f5-x2kqw condition met
 pod/binder-7c9d8b6f4-m5wzt condition met

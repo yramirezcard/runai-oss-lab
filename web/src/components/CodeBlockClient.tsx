@@ -50,6 +50,12 @@ function CellOutput({
   failure: string | null;
   exit: number | null | undefined;
 }) {
+  const scroller = useRef<HTMLPreElement>(null);
+  useEffect(() => {
+    if (!running) return;
+    const node = scroller.current;
+    if (node) node.scrollTop = node.scrollHeight;
+  }, [chunks, running]);
   const groups = mergeChunks(chunks);
   const rendered = groups.map((group, index) => {
     if (group.stream !== "stdout") {
@@ -97,7 +103,10 @@ function CellOutput({
         </span>
       </div>
       {(chunks.length > 0 || running) && (
-        <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words px-4 pb-3 font-mono text-[13px] leading-relaxed text-[var(--color-code-fg)]">
+        <pre
+          ref={scroller}
+          className="max-h-96 overflow-auto whitespace-pre-wrap break-words px-4 pb-3 font-mono text-[13px] leading-relaxed text-[var(--color-code-fg)]"
+        >
           {body}
         </pre>
       )}
