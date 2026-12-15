@@ -2,8 +2,14 @@
 
 **runai-installer** is NVIDIA's guided CLI for deploying Run:ai from a declarative `config.yaml` file. The file selects the platform components, prerequisites, versions, connectivity, and TLS settings.
 
-<Callout type="note" title="Same-cluster deployment">
-**Run:ai is already installed** in this lab environment. Setup used a same-cluster deployment, so the control plane and the cluster services share one Kubernetes cluster.
+<Callout type="lab" title="The installer is running in the background">
+This website started when the cluster and course were ready. 
+
+Setup then started **runai-installer** in the background (`runai-oss-setup`). 
+
+The control plane and cluster services share this Kubernetes cluster (a same-cluster deployment). 
+
+Read the installer flow and `config.yaml` now. Do not continue past the waits in this lesson until the `runai-backend` and `runai` Pods are Running.
 </Callout>
 
 ## 2. Understand the installation flow
@@ -303,7 +309,9 @@ controlPlane:
 
 ## 4. Validate the Run:ai installer configuration
 
-Before applying any changes, you can check your configuration against the target cluster. The `--preflight-only` flag runs the checks and exits without installing anything. `--output text` prints the human-readable report; without a terminal the installer otherwise emits JSON events.
+You can check your configuration agains the target cluster. The `--preflight-only` flag runs the checks and exits without installing anything.
+
+`--output text` prints the human-readable report; without a terminal the installer otherwise emits JSON events.
 
 ```bash shell="Installer preflight"
 ./runai-installer-linux-amd64 install --config "$(cat .workshop-repo)/config.yaml" --preflight-only --output text
@@ -331,9 +339,159 @@ Before applying any changes, you can check your configuration against the target
 
 </ExpectedOutput>
 
-## 5. Explore the installed services
+## 5. Wait for the Run:ai Control Plane installation
 
-Once the installation has completed, confirm that the platform components are deployed. Start by listing the Helm releases and their namespaces.
+Setup started the installer in the background after this website came up. 
+
+Run:ai Control Plane is installed in the `runai-backend` namespace. Confirm that all its pods are up and running before you inspect platform services or open the UI.
+
+The command reprints the Pod table until every Pod is Ready, for up to 13 minutes. `Pending` and `ContainerCreating` are expected while images pull. The cell exits when the table shows all Pods Ready.
+
+```bash shell="Control plane Pods"
+deadline=$((SECONDS + 13 * 60))
+until
+  date +'--- %H:%M:%S ---'
+  kubectl get pods -n runai-backend
+  kubectl wait --for=condition=Ready pod --all -n runai-backend --timeout=15s 2>/dev/null
+do
+  if [ "$SECONDS" -ge "$deadline" ]; then
+    echo "Timed out waiting for runai-backend pods to become Ready." >&2
+    exit 1
+  fi
+  sleep 5
+done
+```
+
+<ExpectedOutput>
+
+```output
+--- 14:02:11 ---
+No resources found in runai-backend namespace.
+
+--- 14:06:03 ---
+NAME                                           READY   STATUS              RESTARTS   AGE
+runai-backend-frontend-5d8c7b9f6-wk3xs         0/1     ContainerCreating   0          18s
+runai-backend-postgresql-0                     0/1     Pending             0          18s
+runai-backend-workloads-6c8d9b7f4-j6wpd        0/1     Pending             0          12s
+...
+
+--- 14:12:40 ---
+NAME                                           READY   STATUS    RESTARTS   AGE
+runai-backend-assets-service-6f9c8d7b5-2kqzt   1/1     Running   0          7m
+runai-backend-audit-service-7d8c9b6f4-x8wlm    1/1     Running   0          7m
+runai-backend-authorization-5c7d8f9b6-q2vht    1/1     Running   0          7m
+runai-backend-cli-exposer-6b9f7c8d5-hm4rk      1/1     Running   0          7m
+runai-backend-cluster-service-7f6d9c8b4-z7npw  1/1     Running   0          7m
+runai-backend-frontend-5d8c7b9f6-wk3xs         1/1     Running   0          7m
+runai-backend-identity-manager-6c9b8d7f5-r5tjq 1/1     Running   0          7m
+runai-backend-metrics-service-7b8d9c6f4-l2vgz  1/1     Running   0          7m
+runai-backend-policy-service-5f7c8d9b6-n9xmk   1/1     Running   0          7m
+runai-backend-postgresql-0                     1/1     Running   0          7m
+runai-backend-tenants-manager-6d9c7b8f5-t4hqw  1/1     Running   0          7m
+runai-backend-workloads-6c8d9b7f4-j6wpd        1/1     Running   0          7m
+...
+pod/runai-backend-assets-service-6f9c8d7b5-2kqzt condition met
+pod/runai-backend-audit-service-7d8c9b6f4-x8wlm condition met
+...
+```
+
+</ExpectedOutput>
+
+## 6. Wait for the Run:ai Cluster services' installation
+
+First, explore the dependencies of the `runai-cluster` Helm chart.
+
+Look for the pinned versions of the KAI Resource Management and Workload Map modules. The Workload Map dependency still uses its former name, `karta`.
+
+```bash shell="Add Helm repository"
+helm repo add runai https://helm.ngc.nvidia.com/nvidia/runai-oss --force-update && helm repo update
+helm show chart runai/runai-cluster
+```
+
+<ExpectedOutput>
+
+```output
+apiVersion: v2
+appVersion: 3.0.26
+dependencies:
+- condition: kai-resource-management.enabled
+  name: kai-resource-management
+  repository: oci://ghcr.io/kai-scheduler/kai-resource-management
+  version: ~0.18.0
+- condition: karta.enabled
+  name: karta
+  repository: oci://ghcr.io/dsx-ai-factory/workload-map
+  version: 0.2.6
+- condition: development.includeCRDsInReleaseManifest
+  name: crds
+  repository: file://charts/crds
+  version: 0.0.0
+description: Run:ai Cluster Installation
+kubeVersion: '>=1.30.0-0'
+name: runai-cluster
+version: 3.0.26
+```
+
+</ExpectedOutput>
+
+The **Run:ai cluster services** are installed in the `runai` namespace. Wait for all its pods to be up and running. The command reprints the Pod table until every Pod is Ready, for up to 10 minutes.
+
+```bash shell="Cluster-service Pods"
+deadline=$((SECONDS + 10 * 60))
+until
+  date +'--- %H:%M:%S ---'
+  kubectl get pods -n runai
+  kubectl wait --for=condition=Ready pod --all -n runai --timeout=15s 2>/dev/null
+do
+  if [ "$SECONDS" -ge "$deadline" ]; then
+    echo "Timed out waiting for runai pods to become Ready." >&2
+    exit 1
+  fi
+  sleep 5
+done
+```
+
+<ExpectedOutput>
+
+```output
+--- 14:13:02 ---
+No resources found in runai namespace.
+
+--- 14:16:20 ---
+NAME                                  READY   STATUS              RESTARTS   AGE
+kai-operator-6b8f9c7d5-p3wlt          0/1     ContainerCreating   0          22s
+runai-agent-5d9c8b7f6-l6vtk           0/1     Pending             0          18s
+runai-scheduler-default-6c8f9d7b5-z5qwp 0/1   Pending             0          18s
+...
+
+--- 14:21:08 ---
+NAME                                    READY   STATUS    RESTARTS   AGE
+accessrule-controller-6d8c9b7f5-x2kqw   1/1     Running   0          5m
+binder-7c9d8b6f4-m5wzt                  1/1     Running   0          5m
+cluster-sync-5f8c7d9b6-h7vqn            1/1     Running   0          5m
+gpu-fractioning-fractiond-q8n4x         2/2     Running   0          5m
+gpu-fractioning-mpsd-v6k2p              1/1     Running   0          5m
+kai-operator-6b8f9c7d5-p3wlt            1/1     Running   0          5m
+karta-operator-7d9c8b6f5-t2zqm          1/1     Running   0          5m
+krm-operator-5c8d7f9b6-k9rxv            1/1     Running   0          5m
+podgrouper-6f7c9d8b5-w4hjn              1/1     Running   0          5m
+queuecontroller-7b9d8c6f4-r8mzs         1/1     Running   0          5m
+runai-agent-5d9c8b7f6-l6vtk             1/1     Running   0          5m
+runai-scheduler-default-6c8f9d7b5-z5qwp 1/1     Running   0          5m
+runtime-rules-7f8d9c6b4-n2xkt           1/1     Running   0          5m
+...
+pod/accessrule-controller-6d8c9b7f5-x2kqw condition met
+pod/binder-7c9d8b6f4-m5wzt condition met
+...
+```
+
+</ExpectedOutput>
+
+
+
+## 7. Explore the additional installed services
+
+After the waits succeed, list the Helm releases. `runai-backend` and `runai-cluster` should now be deployed. You should see as well the Helm releases deployed as part of the Run:ai prerequisites such as `Prometheus` and features such as `knative`
 
 ```bash shell="Helm releases"
 helm list -A
@@ -354,33 +512,10 @@ runai-cluster       runai               1          deployed   runai-cluster-3.0.
 
 </ExpectedOutput>
 
-**Explore the services installed by setup and by the installer.**
-
-Inspect the fake-gpu-operator Pods. The device plugin runs on each CPU node and advertises eight GPUs there. A GPU Pod scheduled to one of those nodes starts, and its logs are ordinary container logs.
-
-```bash shell="Fake GPU Pods"
-kubectl get pods -n fake-gpu-operator -o wide
-```
-
-<ExpectedOutput>
-
-```output
-NAME                              READY   STATUS    RESTARTS   AGE   IP           NODE                NOMINATED NODE   READINESS GATES
-device-plugin-4kq9z               1/1     Running   0          2h    10.42.2.14   lab-worker-2        <none>           <none>
-device-plugin-8wz2m               1/1     Running   0          2h    10.42.0.21   lab-control-plane   <none>           <none>
-device-plugin-jx7tc               1/1     Running   0          2h    10.42.1.17   lab-worker-1        <none>           <none>
-device-plugin-t5n6p               1/1     Running   0          2h    10.42.3.12   lab-worker-3        <none>           <none>
-nvidia-dcgm-exporter-2lxkd        1/1     Running   0          2h    10.42.1.18   lab-worker-1        <none>           <none>
-status-updater-6d8c9b7f4-pl2xs    1/1     Running   0          2h    10.42.1.16   lab-worker-1        <none>           <none>
-topology-server-7b5f6d9c8-9hvzk   1/1     Running   0          2h    10.42.3.11   lab-worker-3        <none>           <none>
-```
-
-</ExpectedOutput>
-
 Inspect the Prometheus Pods.
 
 ```bash shell="Prometheus Pods"
-kubectl get pods -n prometheus
+kubectl get pods -n monitoring
 ```
 
 <ExpectedOutput>
@@ -413,112 +548,9 @@ operator-webhook-5b8f7c9d6-p4zrt    1/1     Running   0          2h
 
 </ExpectedOutput>
 
-Inspect the **Run:ai Control Plane** Pods.
 
-```bash shell="Control plane Pods"
-kubectl get pods -n runai-backend
-```
 
-<ExpectedOutput>
-
-```output
-NAME                                                  READY   STATUS    RESTARTS   AGE
-runai-backend-assets-service-6f9c8d7b5-2kqzt          1/1     Running   0          2h
-runai-backend-audit-service-7d8c9b6f4-x8wlm           1/1     Running   0          2h
-runai-backend-authorization-5c7d8f9b6-q2vht           1/1     Running   0          2h
-runai-backend-cli-exposer-6b9f7c8d5-hm4rk             1/1     Running   0          2h
-runai-backend-cluster-service-7f6d9c8b4-z7npw         1/1     Running   0          2h
-runai-backend-frontend-5d8c7b9f6-wk3xs                1/1     Running   0          2h
-runai-backend-identity-manager-6c9b8d7f5-r5tjq        1/1     Running   0          2h
-runai-backend-metrics-service-7b8d9c6f4-l2vgz         1/1     Running   0          2h
-runai-backend-policy-service-5f7c8d9b6-n9xmk          1/1     Running   0          2h
-runai-backend-postgresql-0                            1/1     Running   0          2h
-runai-backend-tenants-manager-6d9c7b8f5-t4hqw         1/1     Running   0          2h
-runai-backend-workloads-6c8d9b7f4-j6wpd               1/1     Running   0          2h
-...
-```
-
-</ExpectedOutput>
-
-Explore the dependencies of the `runai-cluster` Helm chart. First add the NGC Helm repository that publishes the chart.
-
-```bash shell="Add Helm repository"
-helm repo add runai https://helm.ngc.nvidia.com/nvidia/runai-oss --force-update
-helm repo update
-```
-
-<ExpectedOutput>
-
-```output
-"runai" has been added to your repositories
-Hang tight while we grab the latest from your chart repositories...
-...Successfully got an update from the "runai" chart repository
-Update Complete. ⎈Happy Helming!⎈
-```
-
-</ExpectedOutput>
-
-Then read the chart metadata. Look for the pinned versions of the KAI Resource Management and Workload Map modules. The Workload Map dependency still uses its former name, `karta`.
-
-```bash shell="Chart dependencies"
-helm show chart runai/runai-cluster
-```
-
-<ExpectedOutput>
-
-```output
-apiVersion: v2
-appVersion: 3.0.26
-dependencies:
-- condition: kai-resource-management.enabled
-  name: kai-resource-management
-  repository: oci://ghcr.io/kai-scheduler/kai-resource-management
-  version: ~0.18.0
-- condition: karta.enabled
-  name: karta
-  repository: oci://ghcr.io/dsx-ai-factory/workload-map
-  version: 0.2.6
-- condition: development.includeCRDsInReleaseManifest
-  name: crds
-  repository: file://charts/crds
-  version: 0.0.0
-description: Run:ai Cluster Installation
-kubeVersion: '>=1.30.0-0'
-name: runai-cluster
-version: 3.0.26
-```
-
-</ExpectedOutput>
-
-Inspect the **Run:ai cluster-service** Pods.
-
-```bash shell="Cluster-service Pods"
-kubectl get pods -n runai
-```
-
-<ExpectedOutput>
-
-```output
-NAME                                        READY   STATUS    RESTARTS   AGE
-accessrule-controller-6d8c9b7f5-x2kqw       1/1     Running   0          2h
-binder-7c9d8b6f4-m5wzt                      1/1     Running   0          2h
-cluster-sync-5f8c7d9b6-h7vqn                1/1     Running   0          2h
-gpu-fractioning-fractiond-q8n4x             2/2     Running   0          2h
-gpu-fractioning-mpsd-v6k2p                  1/1     Running   0          2h
-kai-operator-6b8f9c7d5-p3wlt                1/1     Running   0          2h
-karta-operator-7d9c8b6f5-t2zqm              1/1     Running   0          2h
-krm-operator-5c8d7f9b6-k9rxv                1/1     Running   0          2h
-podgrouper-6f7c9d8b5-w4hjn                  1/1     Running   0          2h
-queuecontroller-7b9d8c6f4-r8mzs             1/1     Running   0          2h
-runai-agent-5d9c8b7f6-l6vtk                 1/1     Running   0          2h
-runai-scheduler-default-6c8f9d7b5-z5qwp     1/1     Running   0          2h
-runtime-rules-7f8d9c6b4-n2xkt               1/1     Running   0          2h
-...
-```
-
-</ExpectedOutput>
-
-## 6. Open the Run:ai UI
+## 7. Open the Run:ai UI
 
 ### Map the hostname on your computer
 
@@ -534,7 +566,7 @@ This local hostname mapping sends your browser to the Brev VM while preserving t
 
 ### Retrieve your credentials
 
-Read the generated administrator username.
+Read the generated administrator username which is stored in a control-plane ConfigMap.
 
 ```bash shell="Admin username"
 kubectl get configmap runai-backend-tenants-manager -n runai-backend -o jsonpath='{.data.ADMIN_USERNAME}'

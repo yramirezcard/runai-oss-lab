@@ -6,6 +6,23 @@
     state: directory
     mode: "0755"
 
+# Automatic service restarts (and a libc6 upgrade that re-execs systemd) cut
+# off Brev's D-Bus wait on the lifecycle oneshot. List only, like kai-scheduler-101.
+- name: Keep apt from restarting services during setup
+  become: true
+  block:
+    - name: Create the needrestart drop-in directory
+      ansible.builtin.file:
+        path: /etc/needrestart/conf.d
+        state: directory
+        mode: "0755"
+    - name: List services instead of restarting them
+      ansible.builtin.copy:
+        dest: /etc/needrestart/conf.d/runai-oss-lab.conf
+        content: |
+          $nrconf{restart} = 'l';
+        mode: "0644"
+
 # Nested k3d nodes share the host inotify quota. The Linux default of 128
 # instances is exhausted by five k3s processes, and nvidia-device-plugin
 # then fails inotify_init() with "too many open files".
@@ -28,11 +45,15 @@
   failed_when: false
   check_mode: false
 
+# Do not install build-essential here. It pulls libc6-dev, which can upgrade
+# libc6 and re-exec systemd during the Brev oneshot. node-pty ships linux-x64
+# prebuilds; the GPU role installs a compiler later only if the kernel module
+# must be rebuilt.
 - name: Select the host packages
   ansible.builtin.set_fact:
     host_packages: >-
       {{ ['curl', 'ca-certificates', 'git', 'jq', 'openssl', 'dnsutils', 'python3-yaml',
-          'build-essential', 'python3', 'gnupg']
+          'python3', 'gnupg']
          + (['docker.io'] if docker_info.rc != 0 else []) }}
 
 - name: Find host packages that are not installed yet
@@ -54,6 +75,7 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
+    install_recommends: false
 
 - name: Record the host packages that setup installed
   become: true
@@ -145,6 +167,7 @@
         name: nodejs
         state: latest
         update_cache: true
+        install_recommends: false
     - name: Record Node.js as installed by setup
       when: installed_node.rc != 0
       ansible.builtin.lineinfile:

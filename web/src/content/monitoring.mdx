@@ -1,8 +1,102 @@
 Run:ai records how GPU, CPU, and CPU memory were consumed over a collection period. A current node listing answers a different question: which capacity is free right now. A workload can hold a GPU while doing no computation, so allocation and physical utilization stay separate readings.
 
-## 1. Reporting: how was capacity consumed?
+**Metrics** are measurements over time. **Telemetry** is the current snapshot. Both exist for physical objects (clusters, nodes, node pools) and for organization objects (departments, projects). You can read them from the **API, the CLI, and the UI**.
 
-Reports are CSV snapshots for a time range, with filters and a segment such as project or department. On a self-hosted cluster they are stored in S3-compatible storage. This lab's control plane does not have that storage configured, so **Analytics → Reports** may be absent. When the page is present, the Web UI lane lists the actions it offers. Leave the backend ConfigMaps unchanged during this walkthrough.
+## 1. UI Views
+
+### 1.1 Overview dashboard
+
+Cluster-level health: GPU allocation, utilization, and node readiness.
+
+<Lane where="ui">
+
+<AppLaunchButton label="Open the Run:ai UI" />
+
+1. After sign-in, stay on the landing page. If you navigated away, open **Overview** in the sidebar.
+2. Read **GPU devices (allocated)**, **GPU devices (unallocated)**, and **GPU devices total**.
+3. Read **GPU compute utilization** and **GPU memory utilization**.
+4. Read **Ready / Total GPU nodes** and **Ready / Total GPU devices**.
+5. Treat allocated GPUs on the CPU nodes as fake capacity. Physical utilization that reflects CUDA work is on `lab-gpu-1` in the `real-gpu` pool.
+
+</Lane>
+
+### 1.2 Quota management
+
+Project entitlements versus what those projects currently hold.
+
+<Lane where="ui">
+
+1. Open **Organization → Projects**.
+2. Select the lab cluster in the cluster filter.
+3. For `llm`, `interns`, and one other project, compare **GPU quota**, **Allocated GPUs**, and **GPU allocation ratio**. A ratio above 100% means the project is using over-quota GPUs.
+4. Click a project's **Node pool(s)** value and check how quota is split between `fake-gpu` and `real-gpu`.
+
+</Lane>
+
+### 1.3 Node pool visualizations
+
+Pool-level allocation and utilization over time.
+
+<Lane where="ui">
+
+1. Open **Resources → Node pools**.
+2. Select **fake-gpu**, then click **SHOW DETAILS**.
+3. Read **Node GPU allocation**, **GPU utilization distribution**, and **GPU utilization**. Allocation on `fake-gpu` can be high while utilization stays near zero.
+4. Select **real-gpu**, then click **SHOW DETAILS**.
+5. Compare the same three graphs with `fake-gpu`. Use this pool when you talk about physical GPU occupancy.
+
+</Lane>
+
+### 1.4 Node visualizations
+
+Per-node GPU and CPU charts, including per-GPU lines.
+
+<Lane where="ui">
+
+1. Open **Resources → Nodes**.
+2. Select **lab-gpu-1**, then click **SHOW DETAILS**.
+3. Keep the dropdown on **Resource utilization**.
+4. Read per-GPU compute utilization, per-GPU memory utilization, and CPU utilization.
+
+</Lane>
+
+### 1.5 Workload visualizations
+
+Resource usage for one training, workspace, or other workload.
+
+<Lane where="ui">
+
+1. Open **Workload manager → Workloads**.
+2. Filter to a running sample training if one is still up. Otherwise open a completed training or `dev-workspace`.
+3. Select the row, then click **SHOW DETAILS**.
+4. Open the **Metrics** tab and keep the dropdown on **Resource utilization**.
+5. Read GPU utilization, GPU memory utilization, and CPU usage. Idle allocated GPUs in the table are devices held for more than five minutes without compute.
+
+</Lane>
+
+### 1.6 Advanced NVIDIA metrics
+
+Extended device counters when GPU profiling is enabled.
+
+<Lane where="ui">
+
+1. Stay on the workload **Metrics** tab from the previous view, or open **SHOW DETAILS** on **lab-gpu-1** under **Resources → Nodes**.
+2. Open the metrics dropdown.
+3. If **GPU profiling** is listed, select it and scan SM activity, memory bandwidth, and NVLink counters.
+4. If the item is missing, leave **General settings → Analytics → GPU profiling metrics** unchanged. Profiling is disabled by default.
+5. Use **Resource utilization** on `lab-gpu-1` as the physical GPU view this lab can show without that extra integration.
+
+</Lane>
+
+<Callout type="observe">
+- Project quota is an entitlement. Node and workload charts are usage. A project can sit at quota while its GPUs are idle.
+- [Metrics and telemetry](https://docs.nvidia.com/run-ai/self-hosted/documentation/platform-management/monitor-performance/metrics) lists the API names behind each UI grid.
+
+</Callout>
+
+## 2. Reporting: how was capacity consumed?
+
+Reports are CSV snapshots for a time range, with filters and a segment such as project or department. On a self-hosted cluster they are stored in S3-compatible storage. This lab's control plane does not have that storage configured, so **Analytics → Reports** may be absent. If the page is there, you can create a consumption report, but you cannot download a historical CSV unless that S3 backend exists. Leave the backend ConfigMaps unchanged during this walkthrough.
 
 <Lane where="cli">
 

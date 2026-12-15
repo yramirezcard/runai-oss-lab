@@ -39,6 +39,13 @@
     mode: "0644"
   notify: Restart workshop website
 
+- name: Stop the setup progress page so the course can bind the workshop port
+  become: true
+  ansible.builtin.systemd:
+    name: runai-oss-setup-status
+    state: stopped
+  failed_when: false
+
 - name: Activate the website build and service changes
   ansible.builtin.meta: flush_handlers
 
@@ -48,6 +55,7 @@
     name: runai-oss-workshop
     enabled: true
     state: started
+    daemon_reload: true
 
 - name: Wait for the local workshop HTTP listener
   ansible.builtin.uri:

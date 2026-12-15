@@ -4,6 +4,14 @@ import os from "node:os";
 
 const MAX_COMMAND = 8_000;
 const MAX_OUTPUT = 200_000;
+// Install waits reprint Pod tables for several minutes. Stop still cancels the cell.
+const DEFAULT_TIMEOUT_MS = 15 * 60 * 1000;
+
+export function formatLabTimeout(ms) {
+  if (ms >= 60_000 && ms % 60_000 === 0) return `${ms / 60_000}m`;
+  if (ms >= 1_000 && ms % 1_000 === 0) return `${ms / 1_000}s`;
+  return `${ms}ms`;
+}
 
 // A notebook cell runs once and returns its output. The environment matches the
 // interactive lab shell: the provisioned workspace, kubeconfig, and user tools.
@@ -41,7 +49,7 @@ export function runLabCell({
   env,
   onChunk,
   signal,
-  timeoutMs = 60_000,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
 }) {
   return new Promise((resolve) => {
     let settled = false;
@@ -94,7 +102,7 @@ export function runLabCell({
     child.on("close", (code) => finish(code));
 
     const timer = setTimeout(() => {
-      onChunk("system", "\n… stopped after 60s\n");
+      onChunk("system", `\n… stopped after ${formatLabTimeout(timeoutMs)}\n`);
       stop();
     }, timeoutMs);
     signal?.addEventListener("abort", stop, { once: true });
